@@ -57,7 +57,7 @@ sealed class Overlay
     public Follower follower; public Yarn yarn;
     public volatile bool HasYarn;
     /// Self-test only: replaces the real mouse, and sees every finished frame.
-    public Func<double, MouseSample?> script; public Action<double, Surface, Follower> watch; public Action done;
+    public Func<double, MouseSample?> script; public Func<bool> fullscreen; public Action<double, Surface, Follower> watch; public Action done;
     public Exception failed;
 
     public Overlay(Model m) { model = m; }
@@ -80,7 +80,7 @@ sealed class Overlay
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
-            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false; uint lastInput = 0; string pointer = "";
+            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, suspended = false, swapped = false; uint lastInput = 0; string pointer = "";
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
             {
@@ -98,7 +98,24 @@ sealed class Overlay
                     busy = known && (ci.cursor == SystemPointer.Starting || ci.cursor == SystemPointer.Wait);
                     var gt = new Native.GUITHREAD { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.GUITHREAD)) };
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
-                    away = script == null && Native.SHQueryUserNotificationState(out int q) == 0 && q == 3;       // a full-screen game
+                    away = script == null && (fullscreen != null ? fullscreen() : Fullscreen.Active());
+                }
+                // Hide the actual topmost window, not just its pixels. While a game is
+                // foreground, don't raise it, animate the cat, or play sounds for game input.
+                if (away)
+                {
+                    if (!suspended) { win.Show(false); SystemPointer.Restore(); pointer = "own"; suspended = true; }
+                    if (yarn.Present) yarn.Remove();
+                    HasYarn = false; fade = 0; raise = 0; typing = false; said = null;
+                    ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
+                    var input = new Native.LASTINPUT { size = 8 }; if (Native.GetLastInputInfo(ref input)) lastInput = input.time;
+                    Thread.Sleep(55); continue;
+                }
+                bool resume = suspended;
+                if (resume)
+                {
+                    suspended = false;
+                    follower = new Follower(); follower.jump(new P2(at.x / S + 60, -at.y / S + 30));
                 }
                 MouseSample m;
                 if (script != null) { scripted += dt; if (!(script(scripted) is MouseSample x)) { done?.Invoke(); return; } m = x; }
@@ -118,11 +135,11 @@ sealed class Overlay
                 if (follower.idle < 0.05) typing = false;
 
                 // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.
-                string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
+                string want = script != null || !model.set.hidePointer ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
                 if (want != pointer || raise > 2) { if (want == "own") SystemPointer.Restore(); else SystemPointer.Replace(want.StartsWith("dot"), S); pointer = want; }
                 if (raise > 2) { raise = 0; win.Raise(); }
 
-                fade += ((typing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
+                fade += ((typing ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
                 double z = S * k * follower.shrink, x0 = follower.pos.x * S - Rig.OriginX * z, y0 = -follower.pos.y * S + Rig.OriginY * z;
                 int left = (int)Math.Floor(x0), bottom = (int)Math.Ceiling(y0), w = (int)Math.Ceiling(Rig.CanvasW * z) + 1, h = (int)Math.Ceiling(Rig.CanvasH * z) + 1;
                 if (fade > 0.01 || script != null)
@@ -131,6 +148,7 @@ sealed class Overlay
                     win.Present(left, bottom - h, fade * model.set.opacity); watch?.Invoke(scripted, c, follower);
                 }
                 else win.Present(left, bottom - h, 0);
+                if (resume) { win.Show(true); win.Raise(); }
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.

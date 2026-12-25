@@ -20,6 +20,16 @@ static class SelfTest
 
     public static bool Logic(string path)
     {
+        Native.RECT Rect(int l, int t, int r, int b) => new Native.RECT { l = l, t = t, r = r, b = b };
+        var monitor = Rect(0, 0, 1920, 1080);
+        Check("borderless fullscreen", Fullscreen.CoversMonitor(monitor, monitor, false, false));
+        Check("fullscreen across negative monitor coordinates", Fullscreen.CoversMonitor(Rect(-2560, -180, 0, 1260), Rect(-2560, -180, 0, 1260), false, false));
+        Check("work area is not fullscreen", !Fullscreen.CoversMonitor(Rect(0, 0, 1920, 1040), monitor, true, true));
+        Check("maximized with hidden taskbar is not fullscreen", !Fullscreen.CoversMonitor(monitor, monitor, true, true));
+        Check("maximized borderless game is fullscreen", Fullscreen.CoversMonitor(monitor, monitor, true, false));
+        Check("a smaller or shifted window is not fullscreen", !Fullscreen.CoversMonitor(Rect(1, 0, 1921, 1080), monitor, false, false));
+        Check("invalid monitor is not fullscreen", !Fullscreen.CoversMonitor(monitor, Rect(0, 0, 0, 0), false, false));
+        Check("desktop and taskbar are not fullscreen apps", Fullscreen.IsShell("Progman") && Fullscreen.IsShell("WorkerW") && Fullscreen.IsShell("Shell_TrayWnd") && Fullscreen.IsShell("Shell_SecondaryTrayWnd") && !Fullscreen.IsShell("GameWindow"));
         var f = Fresh(); Check("settles to idle", f.anim.act == Act.idle, f.anim.act);
         var paw = Rig.ProjectGround(M.cos(f.anim.heading) * 33, M.sin(f.anim.heading) * 33);
         Check("paws rest on the pointer", M.hypot(f.pos.x + paw.x * 0.72 - 500, f.pos.y + paw.y * 0.72 - 501) < 2);
@@ -84,7 +94,9 @@ static class SelfTest
         foreach (var a in new[] { Act.run, Act.leftPaw, Act.roll, Act.meow, Act.fall }) Check("shows " + a, seen.Contains(a));
 
         // Real input, sent through Windows itself
-        long arrow = SystemPointer.Fingerprint(); seen.Clear(); o = new Overlay(model); o.watch = (t, s, f) => { lock (seen) seen.Add(f.anim.act); };
+        long arrow = SystemPointer.Fingerprint(); seen.Clear(); int fullscreen = 0, liveFrames = 0;
+        o = new Overlay(model) { fullscreen = () => Volatile.Read(ref fullscreen) != 0 };
+        o.watch = (t, s, f) => { Interlocked.Increment(ref liveFrames); lock (seen) seen.Add(f.anim.act); };
         o.Start(); Thread.Sleep(1500); long dot = SystemPointer.Fingerprint(); Check("the arrow turns into a dot", dot != arrow);
         void Send(int x, int y, int data, int flags) => Native.SendInput(1, new[] { new Native.MOUSEINPUT { dx = x, dy = y, data = data, flags = flags } }, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MOUSEINPUT)));
         void Move(double x, double y) => Send((int)(x * 65535), (int)(y * 65535), 0, 0x8001);
@@ -95,6 +107,15 @@ static class SelfTest
         for (int i = 0; i < 6; i++) { Send(0, 0, -120, 0x800); Thread.Sleep(60); } Thread.Sleep(300); Check("hears scrolling", Saw(Act.roll));
         o.ToggleYarn(); Thread.Sleep(500); Check("throws the yarn", o.HasYarn && o.failed == null); Shot(Path.Combine(dir, "yarn.png")); o.ToggleYarn(); Thread.Sleep(300); Check("puts the yarn away", !o.HasYarn);
         model.set.hidePointer = false; Thread.Sleep(500); Check("shows the arrow when asked", SystemPointer.Fingerprint() == arrow); model.set.hidePointer = true; Thread.Sleep(500);
+        o.ToggleYarn(); Check("yarn ready before fullscreen", SpinWait.SpinUntil(() => o.HasYarn, 3000));
+        Volatile.Write(ref fullscreen, 1);
+        Check("fullscreen gives the arrow back and removes yarn", SpinWait.SpinUntil(() => !o.HasYarn && SystemPointer.Fingerprint() == arrow, 3000));
+        int pausedFrames = Volatile.Read(ref liveFrames); Thread.Sleep(500);
+        Check("fullscreen stops drawing", Volatile.Read(ref liveFrames) == pausedFrames && !o.HasYarn);
+        Volatile.Write(ref fullscreen, 0);
+        Check("leaving fullscreen resumes the cat and dot", SpinWait.SpinUntil(() => Volatile.Read(ref liveFrames) > pausedFrames && SystemPointer.Fingerprint() != arrow, 3000));
+        Volatile.Write(ref fullscreen, 1);
+        Check("fullscreen can suspend twice", SpinWait.SpinUntil(() => SystemPointer.Fingerprint() == arrow, 3000));
         o.Stop(); Check("gives the arrow back", SystemPointer.Fingerprint() == arrow); Check("no errors", o.failed == null, o.failed);
         File.WriteAllText(Path.Combine(dir, "screen.txt"), log.ToString()); return ok;
     }
