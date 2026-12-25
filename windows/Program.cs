@@ -110,7 +110,7 @@ sealed class Tray : NativeWindow, IDisposable
         foreach (var s in model.All) { string id = s.id; styles.DropDownItems.Add(new ToolStripMenuItem(s.name, Studio.ThumbPicture(s, 56), (o, e) => model.Select(id)) { Checked = id == model.Current.id }); }
         l.Add(styles);
         Add(overlay.HasYarn ? "Put the yarn away" : "Throw a ball of yarn", overlay.ToggleYarn, ok: model.set.enabled);
-        Add("Sound effects", () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds); l.Add(new ToolStripSeparator());
+        Add("Sound effects", () => model.SetSounds(!model.set.sounds), model.set.sounds); l.Add(new ToolStripSeparator());
         Add("Customize…", OpenStudio); Add("Quit Cat Cursor", app.Shutdown);
     }
     public void OpenStudio()

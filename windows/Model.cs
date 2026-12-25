@@ -22,6 +22,7 @@ static class Store
 sealed class Settings
 {
     public string selected = "midnight";
+    public string voice = "auto";
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;
 }
@@ -32,7 +33,7 @@ sealed class Model
     public readonly List<Style> custom = new List<Style>();
     volatile Style now = Style.Builtins[0];
     public Style Current => now;                    // the cat's thread reads this, so a style is replaced, never changed in place
-    public event Action Changed;                    // the style, or the list of styles
+    public event Action Changed;                    // style or settings shared with the tray
     public event Action Toggled;
     Timer saving;
 
@@ -66,7 +67,8 @@ sealed class Model
     public void UsePicture(string file) { string n = NewId() + Path.GetExtension(file); File.Copy(file, Path.Combine(Store.Folder, n)); Edit(s => { s.animal = Animal.picture; s.imageFile = n; }); }
 
     public void Toggle(bool on) { if (set.enabled == on) return; set.enabled = on; SaveSoon(); Toggled?.Invoke(); }
-    public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume); }
+    public void SetSounds(bool on) { set.sounds = on; SaveSoon(); Changed?.Invoke(); Sound(Act.meow); }
+    public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume, set.voice); }
 
     public void SaveSoon() { if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }
     public void Save()
