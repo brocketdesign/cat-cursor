@@ -8,6 +8,8 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 
 **[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11, new and a little less tested
 
+**[Build for Linux](linux/README.md)** · Experimental Hyprland support
+
 [Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
 
 ## Install on a Mac
