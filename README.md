@@ -35,6 +35,8 @@ Clicks, scrolling, purring and dizzy falls have soft sound effects, and each ani
 
 On Windows, choose a **Voice** in the **Cursor** tab and click **Play** to try it. **Character** follows the current style. Pick a voice to keep it across styles, or choose **Silent** to mute Talk and volume changes while keeping other sound effects.
 
+Uncheck **Scroll sound** to keep the rolling animation without the sound.
+
 It also has a ball of yarn you can throw around the screen (in the same menu).
 
 ## 12 characters

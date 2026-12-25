@@ -264,6 +264,7 @@ sealed class Studio : Window
         Check("Step aside while I type", () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); }); Check("Nap when I'm away", () => c.naps, v => { c.naps = v; model.SaveSoon(); }); Line();
         Check("Sound effects", () => c.sounds, model.SetSounds);
         var vol = Level("Volume", 0.05, 1, () => c.soundVolume, v => { c.soundVolume = v; model.Sound(Act.meow); });
+        var scroll = Check("Scroll sound", () => c.scrollSound, v => { c.scrollSound = v; model.SaveSoon(); });
         var voice = new ComboBox { ItemsSource = Sounds.Voices.Select(v => v.label).ToArray(), Padding = new Thickness(6, 3, 4, 3) };
         AutomationProperties.SetName(voice, "Voice");
         var preview = Pill("Play", () => { Play(Act.meow); model.Sound(Act.meow); });
@@ -280,7 +281,7 @@ sealed class Studio : Window
         };
         updates.Add(s =>
         {
-            row.IsEnabled = vol.IsEnabled = c.sounds;
+            row.IsEnabled = vol.IsEnabled = scroll.IsEnabled = c.sounds;
             voice.SelectedIndex = Sounds.VoiceIndex(c.voice);
             preview.IsEnabled = c.voice != "off";
         });

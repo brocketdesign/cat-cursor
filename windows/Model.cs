@@ -24,7 +24,10 @@ sealed class Settings
     public string selected = "midnight";
     public string voice = "auto";
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
+    public bool scrollSound = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;
+
+    public bool AllowsSound(Act a) => sounds && (a != Act.roll || scrollSound);
 }
 
 sealed class Model
@@ -68,7 +71,7 @@ sealed class Model
 
     public void Toggle(bool on) { if (set.enabled == on) return; set.enabled = on; SaveSoon(); Toggled?.Invoke(); }
     public void SetSounds(bool on) { set.sounds = on; SaveSoon(); Changed?.Invoke(); Sound(Act.meow); }
-    public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume, set.voice); }
+    public void Sound(Act a) { if (set.AllowsSound(a)) Sounds.Play(a, now.animal, set.soundVolume, set.voice); }
 
     public void SaveSoon() { if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }
     public void Save()
