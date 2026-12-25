@@ -10,6 +10,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     func applicationDidFinishLaunching(_ n: Notification) {
         let me = Bundle.main.bundleIdentifier ?? ""
         if !me.isEmpty, NSRunningApplication.runningApplications(withBundleIdentifier: me).count > 1 { NSApp.terminate(nil); return }
+        PerformanceMonitor.shared?.start()
+        DashboardSampler.shared.start()
         overlay = Overlay(); overlay.model = model
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu(); menu.delegate = self; item.menu = menu
@@ -22,10 +24,20 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         if !login, !CommandLine.arguments.contains("--background") { openStudio() }
         if let i = CommandLine.arguments.firstIndex(of: "--snapstudio"), CommandLine.arguments.count > i + 1 {
             let p = CommandLine.arguments[i + 1]
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { SelfTest.snap(self.window!.windowNumber, p); print("arrow visible:", SystemPointer.visible); NSApp.terminate(nil) }
+            let delay = CommandLine.arguments.dropFirst(i + 2).first.flatMap(Double.init).map { min(60, max(1, $0)) } ?? 2.5
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                let capture = {
+                    if let window = self.window { SelfTest.snap(window.windowNumber, p) }
+                    print("arrow visible:", SystemPointer.visible); NSApp.terminate(nil)
+                }
+                if self.window == nil {
+                    self.openStudio()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: capture)
+                } else { capture() }
+            }
         }
     }
-    func applicationWillTerminate(_ n: Notification) { model.save(); overlay?.stop() }
+    func applicationWillTerminate(_ n: Notification) { DashboardSampler.shared.stop(); PerformanceMonitor.shared?.report(); model.save(); overlay?.stop() }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows f: Bool) -> Bool { openStudio(); return true }
 
     /// The menu bar and Dock icons follow the chosen style.
@@ -89,6 +101,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--sheet"), args.count > i + 1 { Still.sheet(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--icon"), args.count > i + 2 { if let g = Still.appIcon(Style.builtins[0], px: Int(args[i + 1])!) { Still.png(g, args[i + 2]) }; exit(0) }
+if args.contains("--perf-benchmark") { exit(PerformanceBenchmark.run() ? 0 : 1) }
 if args.contains("--logictest") { exit(SelfTest.logic() ? 0 : 1) }
 let app = NSApplication.shared, delegate = App()
 app.delegate = delegate

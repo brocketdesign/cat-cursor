@@ -1,3 +1,5 @@
 build/
 .DS_Store
 docs/*.mp4
+
+perf-results/

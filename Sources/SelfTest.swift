@@ -49,6 +49,41 @@ enum SelfTest {
         check("one sound per volume change", cues(1) { _, i in var m = at(500, 500); m.volume = i == 1 ? 0.5 : nil; return m } == [.meow])
         check("hard shake sounds once", cues(1.6) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) } == [.fall])
         check("moving and resting are silent", cues(60) { t, _ in at(500 + min(400, 300 * t), 500) }.isEmpty)
+        let dashboard = DashboardSample.measure(time: 2, elapsed: 2, renders: 90, cpuDelta: 3, memoryMiB: 128)
+        check("dashboard FPS CPU and memory", dashboard?.fps == 45 && dashboard?.cpu == 150 && dashboard?.memoryMiB == 128)
+        let off = DashboardSample.measure(time: 3, elapsed: 1, renders: 0, cpuDelta: 0, memoryMiB: nil)
+        check("dashboard zero FPS differs from unavailable memory", off?.fps == 0 && off?.memoryMiB == nil)
+        check("dashboard rejects zero elapsed time", DashboardSample.measure(time: 0, elapsed: 0, renders: 0, cpuDelta: 0, memoryMiB: nil) == nil)
+        var history: [DashboardSample] = []
+        for i in 0..<100 { DashboardSample.append(.init(time: Double(i), fps: 60, cpu: 5, memoryMiB: 120), to: &history) }
+        check("dashboard rolling 60 second history", history.count == 61 && history.first?.time == 39 && history.last?.time == 99)
+        DashboardSample.append(.init(time: 170, fps: 0, cpu: 0, memoryMiB: nil), to: &history)
+        check("dashboard expires stale samples", history.count == 1 && history.first?.time == 170)
+        history = []
+        for i in 0..<200 { DashboardSample.append(.init(time: Double(i) / 2, fps: 60, cpu: 5, memoryMiB: 120), to: &history) }
+        check("dashboard retains 60 seconds at 0.5s", history.count == 121 && history.first?.time == 39.5)
+        check("dashboard interval choices", PerformanceInterval.allCases.map(\.rawValue) == [0.5, 1, 5])
+        if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
+            // Exercise the real timer without any Studio window or user input.
+            let sampler = DashboardSampler.shared, saved = sampler.interval
+            sampler.setInterval(.halfSecond); sampler.start()
+            DashboardSampler.noteOverlayRender()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+            check("dashboard samples without a visible view", !sampler.samples.isEmpty && (sampler.samples.first?.fps ?? 0) > 0)
+            let before = sampler.samples.count
+            sampler.setInterval(.oneSecond)
+            check("dashboard retains samples when changing cadence", sampler.samples.count == before)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.25))
+            check("dashboard samples at one second", sampler.samples.count > before)
+            let beforeFive = sampler.samples.count
+            sampler.setInterval(.fiveSeconds)
+            check("dashboard remembers selected cadence", UserDefaults(suiteName: "local.catcursor.test")?.double(forKey: "performanceInterval") == 5)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.0))
+            check("dashboard five second interval does not poll every second", sampler.samples.count == beforeFive)
+            RunLoop.main.run(until: Date().addingTimeInterval(4.5))
+            check("dashboard samples at five seconds", sampler.samples.count > beforeFive)
+            sampler.stop(); sampler.setInterval(saved)
+        }
         let broken = Sounds.shared.broken(); check("every sound file plays", broken.isEmpty, broken.joined(separator: " "))
         for _ in 0..<200 { let r = Style.random(); if (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(r))) != r { check("style round trip", false) } }
         f = fresh(); _ = run(0.6, f) { _, _ in at(900, 500) }; _ = run(1.5, f) { _, _ in at(900, 500) }

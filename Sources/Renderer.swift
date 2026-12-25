@@ -203,7 +203,7 @@ final class Renderer {
         } catch { fatalError("Shader: \(error)") }
     }
 
-    private func encode(_ f: RigFrame, to tex: MTLTexture, scale: Float, offset: V2 = V2()) -> MTLCommandBuffer? {
+    func encode(_ f: RigFrame, to tex: MTLTexture, scale: Float, offset: V2 = V2()) -> MTLCommandBuffer? {
         guard let cb = queue.makeCommandBuffer() else { return nil }
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store
@@ -226,10 +226,25 @@ final class Renderer {
         return cb
     }
 
-    func draw(_ f: RigFrame, in layer: CAMetalLayer) {
-        guard layer.drawableSize.width > 1, let dr = layer.nextDrawable(),
-              let cb = encode(f, to: dr.texture, scale: Float(layer.drawableSize.width) / canvasW) else { return }
+    @discardableResult func draw(_ f: RigFrame, in layer: CAMetalLayer, profile: PerformanceMonitor.Frame? = nil) -> Bool {
+        guard layer.drawableSize.width > 1, let dr = layer.nextDrawable() else {
+            profile?.mark("drawable-unavailable"); return false
+        }
+        profile?.mark("drawable-wait")
+        guard let cb = encode(f, to: dr.texture, scale: Float(layer.drawableSize.width) / canvasW) else {
+            profile?.mark("encode-failed"); return false
+        }
+        profile?.mark("metal-encode")
+        if let key = profile?.key, let monitor = PerformanceMonitor.shared {
+            cb.addCompletedHandler { buffer in
+                if buffer.status == .completed, buffer.gpuEndTime > buffer.gpuStartTime, buffer.gpuStartTime > 0 {
+                    monitor.record(key, [("gpu", buffer.gpuEndTime - buffer.gpuStartTime)])
+                } else { monitor.record(key, [("gpu-unavailable", 0)]) }
+            }
+        }
         cb.present(dr); cb.commit()
+        profile?.mark("metal-submit")
+        return true
     }
 
     /// Still picture. `crop` is in canvas units (origin bottom left).
