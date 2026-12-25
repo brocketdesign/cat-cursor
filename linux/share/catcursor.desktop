@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Cat Cursor
+Comment=Animate an animal at the pointer
+Exec=catcursor
+Icon=catcursor
+Terminal=false
+Categories=Utility;
+StartupWMClass=catcursor
