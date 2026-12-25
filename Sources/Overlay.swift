@@ -120,10 +120,12 @@ final class Overlay: NSObject {
     }
 
     /// Things that only need checking a few times a second.
-    private func slowPoll() {
+    private func slowPoll(_ profile: PerformanceMonitor.Frame? = nil) {
         if let v = SystemVolume.read() { if let o = volume, abs(o - v) > 0.004 { volumeEvent = v }; volume = v }
+        profile?.mark("volume-poll")
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         menuOpen = list.contains { ($0[kCGWindowLayer as String] as? Int) == 101 }
+        profile?.mark("window-list-poll")
         // Only the arrow is replaced. Text, hand and resize pointers carry meaning, so show those as they are.
         if model.showDot, let c = NSCursor.currentSystem {
             let sig = Self.signature(c)
@@ -140,22 +142,32 @@ final class Overlay: NSObject {
                 CATransaction.commit()
             }
         }
+        profile?.mark("cursor-glyph-poll")
     }
 
     @objc private func frame(_ l: CADisplayLink) {
+        let profile = PerformanceMonitor.shared == nil ? nil : PerformanceMonitor.Frame()
+        defer { profile?.finish() }
+        let previousFrame = before
         let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : min(0.05, now - before); before = now
         tick += 1; slow += dt
-        if slow > 0.2 { slow = 0; if script == nil { slowPoll() } }
+        profile?.mark("frame-setup")
+        if slow > 0.2 {
+            slow = 0
+            if script == nil { slowPoll(profile) }
+        }
         var m: MouseSample
         if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
 
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
+        profile?.mark("input-pointer")
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps
         let wasP = follower.pos
         follower.step(dt, m)
         if script == nil, let c = follower.cue { model.sound(c) }
 
+        profile?.mark("follower-sound")
         // Step aside while typing, like the normal pointer does.
         let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
         if kc != keys { keys = kc; if model.hideTyping, follower.idle > 0.3 { typingHidden = true } }
@@ -171,13 +183,21 @@ final class Overlay: NSObject {
             win.setFrame(CGRect(x: follower.pos.x - CGFloat(originU.x) * q, y: follower.pos.y - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r), display: false)
         } else if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
         else if o != win.frame.origin { win.setFrameOrigin(o) }
-        cat.render(follower.anim, model.current)
+        if let profile {
+            let scale = win.backingScaleFactor
+            profile.key = .init(surface: script != nil ? "overlay-scripted" : (typingHidden ? "overlay-typing" : (yarn.present ? "overlay-yarn" : "overlay")), act: follower.anim.act, style: model.current.animal.rawValue, rate: Int(l.preferredFrameRateRange.preferred ?? 0), pixels: Int(win.frame.width * scale) * Int(win.frame.height * scale))
+            if previousFrame > 0 { profile.stages.append(("callback-gap", now - previousFrame)) }
+        }
+        profile?.mark("window-position")
+        if cat.render(follower.anim, model.current, profile: profile) { DashboardSampler.noteOverlayRender() }
+        profile?.mark("render-transaction")
 
         let showDot = model.showDot && model.hidePointer && !typingHidden
         dotWin.alphaValue = showDot ? 1 : 0
         dotWin.setFrameOrigin(CGPoint(x: m.p.x - 48, y: m.p.y - 48))
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
+        profile?.mark("dot-yarn")
         // Napping costs next to nothing: drop the frame rate when little is happening.
         let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
         let want: Float = follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : 60)

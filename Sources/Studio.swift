@@ -37,10 +37,21 @@ struct StageView: NSViewRepresentable {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override var mouseDownCanMoveWindow: Bool { false }
         @objc func tick(_ l: CADisplayLink) {
+            let profile = PerformanceMonitor.shared == nil ? nil : PerformanceMonitor.Frame()
+            defer { profile?.finish() }
+            let previousFrame = last
             let dt = last == 0 ? 1 / 60.0 : min(0.05, l.timestamp - last); last = l.timestamp
             stage.anim.gait = stage.gait
             if stage.anim.finished { stage.anim.play(stage.act, restart: true) }
-            stage.anim.step(Float(dt)); cat.render(stage.anim, model.current, bones: stage.bones)
+            stage.anim.step(Float(dt))
+            if let profile {
+                let scale = window?.backingScaleFactor ?? 2
+                profile.key = .init(surface: stage.bones ? "studio-bones" : "studio", act: stage.anim.act, style: model.current.animal.rawValue, rate: Int(l.preferredFrameRateRange.preferred ?? 0), pixels: Int(cat.bounds.width * scale) * Int(cat.bounds.height * scale))
+                if previousFrame > 0 { profile.stages.append(("callback-gap", l.timestamp - previousFrame)) }
+            }
+            profile?.mark("animation")
+            cat.render(stage.anim, model.current, bones: stage.bones, profile: profile)
+            profile?.mark("render-transaction")
         }
     }
     func makeNSView(context: Context) -> Host { let h = Host(frame: .zero); h.stage = stage; h.model = model; return h }
@@ -81,7 +92,7 @@ enum Thumbs {
 struct Studio: View {
     @ObservedObject var model: Model
     @StateObject var stage = Stage()
-    @State private var tab = CommandLine.arguments.contains("--cursortab") ? 1 : 0
+    @State private var tab = CommandLine.arguments.contains("--perftab") ? 2 : (CommandLine.arguments.contains("--cursortab") ? 1 : 0)
     @State private var confirmDelete: Style?
 
     var body: some View {
@@ -110,8 +121,14 @@ struct Studio: View {
                 }.frame(maxWidth: .infinity)
 
                 VStack(spacing: 10) {
-                    Picker("", selection: $tab) { Text("Style").tag(0); Text("Cursor").tag(1) }.pickerStyle(.segmented).labelsHidden()
-                    ScrollView { Group { if tab == 0 { StyleEditor(model: model) } else { CursorSettings(model: model) } }.padding(14) }
+                    tabs
+                    ScrollView {
+                        Group {
+                            if tab == 0 { StyleEditor(model: model) }
+                            else if tab == 1 { CursorSettings(model: model) }
+                            else { PerformancePanel() }
+                        }.padding(14)
+                    }
                         .background(RoundedRectangle(cornerRadius: 14).fill(card))
                 }.frame(width: 300)
             }.padding(.horizontal, 20)
@@ -122,6 +139,12 @@ struct Studio: View {
         .confirmationDialog("Delete “\(confirmDelete?.name ?? "")”?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
             Button("Delete style", role: .destructive) { if let s = confirmDelete { model.remove(s) }; confirmDelete = nil }
         } message: { Text("You can't get it back.") }
+    }
+
+    private var tabs: some View {
+        Picker("", selection: $tab) {
+            Text("Style").tag(0); Text("Cursor").tag(1); Text("Performance").tag(2)
+        }.pickerStyle(.segmented).labelsHidden()
     }
 
     private var gallery: some View {

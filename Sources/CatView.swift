@@ -30,18 +30,24 @@ final class CatView: NSView {
         fx.frame = bounds; fx.contentsScale = k
     }
 
-    func render(_ a: Animator, _ s: Style, bones: Bool = false) {
-        guard bounds.width > 4 else { return }
+    @discardableResult func render(_ a: Animator, _ s: Style, bones: Bool = false, profile: PerformanceMonitor.Frame? = nil) -> Bool {
+        guard bounds.width > 4 else { return false }
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
         arrange()
+        profile?.mark("layer-arrange")
         let f = buildRig(a.pose, style: s, heading: a.heading + a.spin, eyes: a.eyes, spinner: a.act == .loading ? frac(a.time * 1.1) : -1, time: a.time)
+        profile?.mark("rig")
         let pic = s.animal == .picture
         metal.isHidden = pic; sticker.isHidden = !pic; stickerShadow.isHidden = !pic
-        if pic { drawSticker(a, s) } else { Renderer.shared.draw(f, in: metal) }
+        let rendered: Bool
+        if pic { drawSticker(a, s); profile?.mark("sticker"); rendered = true }
+        else { rendered = Renderer.shared.draw(f, in: metal, profile: profile) }
         let want = Effects.active(a) || (bones && !pic)
         if want { fx.paint = { Effects.draw($0, a, f, s, bones: bones && !pic) }; fx.setNeedsDisplay(); fx.displayIfNeeded() }
         else if fxShown { fx.paint = nil; fx.setNeedsDisplay(); fx.displayIfNeeded() }
         fxShown = want
+        profile?.mark("effects")
+        return rendered
     }
 
     private func drawSticker(_ a: Animator, _ s: Style) {
