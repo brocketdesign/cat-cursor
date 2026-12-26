@@ -1,0 +1,10 @@
+{
+  "KPlugin": {
+    "Id": "catcursorbridge",
+    "Name": "Cat Cursor (pointer bridge)",
+    "Description": "Session-local pointer reactions and crash-safe cursor visibility for Cat Cursor",
+    "Category": "Appearance",
+    "License": "MIT",
+    "EnabledByDefault": false
+  }
+}

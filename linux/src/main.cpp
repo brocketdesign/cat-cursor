@@ -1,6 +1,7 @@
 #include "draw.h"
 #include "overlay.h"
 #include <QDBusConnection>
+#include <cstdio>
 #include <QDBusMessage>
 #include <QQuickPaintedItem>
 
@@ -65,9 +66,15 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     bool live = !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
+    const bool smoke = app.arguments().contains("--smoke-test");
+    if (live && !KWinCursorSource::isKDE() && qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE")) {
+        std::fprintf(stderr, "Cat Cursor: this Linux build supports KDE Plasma Wayland and Hyprland.\n");
+        return 2;
+    }
     auto bus = QDBusConnection::sessionBus();
     const QString service = "local.CatCursor";
     if (live && !bus.registerService(service)) {
+        if (smoke) { std::fprintf(stderr, "event=desktop_smoke_service_busy\n"); return 3; }
         QString action = app.arguments().contains("--toggle") ? "toggle" : "raiseStudio";
         auto reply = bus.call(QDBusMessage::createMethodCall(service, "/Studio", "local.CatCursor", action));
         if (reply.type() == QDBusMessage::ErrorMessage) {
@@ -76,7 +83,7 @@ int main(int argc, char *argv[]) {
         }
         return 0;
     }
-    Backend backend(live);
+    Backend backend(live && !smoke);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -103,8 +110,15 @@ int main(int argc, char *argv[]) {
         if (!bus.registerObject("/Studio", &backend, QDBusConnection::ExportAllSlots))
             return 1;
         overlay = std::make_unique<Overlay>(backend);
-        if (app.arguments().contains("--background") || app.arguments().contains("--toggle"))
+        if (app.arguments().contains("--background") || app.arguments().contains("--toggle") || smoke)
             window->hide();
+        if (smoke) {
+            QTimer::singleShot(5000, &app, [&overlay] {
+                const bool ok = overlay && overlay->rendered();
+                std::fprintf(stderr, "event=desktop_smoke_result success=%d\n", int(ok));
+                QCoreApplication::exit(ok ? 0 : 2);
+            });
+        }
     }
 
     // `omarchy agent look app` runs the app offscreen with these set, to see

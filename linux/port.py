@@ -61,11 +61,14 @@ def poses():
     }
     """
     data += "struct Animator {\n" + lines("Pose.cs", 69, 79)
-    data += lines("Pose.cs", 83, 124) + "EyeMode eyes() {\n" + lines("Pose.cs", 129, 138)
-    data += "float spin() {return " + lines("Pose.cs", 141, 141).split("=>")[1] + "}\n"
+    data += lines("Pose.cs", 85, 129) + "EyeMode eyes() {\n" + lines("Pose.cs", 135, 145)
+    data += "float spin() {return " + lines("Pose.cs", 148, 148).split("=>")[1] + "}\n"
     data += "float viewSide() {return cos(heading)<=0?1:-1;}\n"
-    data += lines("Pose.cs", 144, 275).replace("viewSide", "viewSide()") + ";"
+    data += lines("Pose.cs", 151, 283).replace("viewSide", "viewSide()") + ";"
     data = data.replace("if (act.Duration() is float d && t > d) t = d;", "")
+    data = re.sub(r"^.*(?:if \(a == Act.play\)|if \(act == Act.play\) toyTime|toyShow \+=|case Act.play: rate|case Act.play: return|break; case Act.play: toy.Pose).*$", "", data, flags=re.M)
+    data = data.replace("toyTime = x; toyShow = act == Act.play ? 1 : 0; ", "")
+    data = data.replace(" || act == Act.play", "")
     data = data.replace("act == Act.run && (a == Act.idle || a == Act.walk)", "(act == Act.run && (a == Act.idle || a == Act.walk))")
     data = data.replace("switch (act)\n        {\n            case Act.leftPaw", "switch (act)\n        {\n            default: break;\n            case Act.leftPaw")
     data = data.replace("case Act.drag:\n", "case Act.drag: {\n").replace("break; case Act.roll:", "} break; case Act.roll:")

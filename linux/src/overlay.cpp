@@ -26,6 +26,35 @@ Overlay::Overlay(Backend &backend) : model(backend) {
     layer->setAnchors(
         Layer::Anchors{Layer::AnchorLeft, Layer::AnchorRight, Layer::AnchorTop, Layer::AnchorBottom});
     resize(screen()->size());
+    if (kde) {
+        kwin = std::make_unique<KWinCursorSource>(this);
+        connect(kwin.get(), &KWinCursorSource::moved, this, [this](QPointF p) {
+            updatePosition(p - screen()->geometry().topLeft());
+            if (model.active() && timer.interval() != 16)
+                timer.start(16);
+        });
+        connect(kwin.get(), &KWinCursorSource::mouseReaction, this, [this](const QString &reaction) {
+            if (!model.active() || !motion.ready) return;
+            if (reaction == "scroll") {
+                motion.roll = now();
+                play("roll");
+                return;
+            }
+            const bool pressed = reaction.endsWith("-down");
+            motion.right = reaction.startsWith("right");
+            motion.held = pressed;
+            motion.grabbed = pressed && model.data().value("yarn").toBool() &&
+                             QLineF(motion.pos, motion.ball).length() < 20;
+            if (pressed) {
+                if (now() - motion.tap < .28) model.speak();
+                else play(motion.right ? "tap2" : "tap");
+                motion.tap = now();
+            }
+            if (timer.interval() != 16) timer.start(16);
+        });
+        if (!kwin->start())
+            qFatal("event=kwin_cursor_source_failed");
+    } else {
     QString path = qEnvironmentVariable("XDG_RUNTIME_DIR") + "/hypr/" +
                    qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
     socketPath = path + "/.socket.sock";
@@ -47,16 +76,7 @@ Overlay::Overlay(Backend &backend) : model(backend) {
             QCoreApplication::exit(1);
             return;
         }
-        double before = motion.dizzy, happy = motion.happy;
-        motion.move({double(x), double(y)}, now());
-        if (motion.dizzy != before)
-            play("fall");
-        else if (motion.happy != happy && now() - happy > 1)
-            play("purr");
-        if (motion.grabbed) {
-            motion.ball = motion.pos;
-            motion.speed = motion.velocity * 38;
-        }
+        updatePosition({double(x), double(y)});
     });
     connect(&events, &QLocalSocket::readyRead, this, [this] {
         while (events.canReadLine()) {
@@ -69,6 +89,7 @@ Overlay::Overlay(Backend &backend) : model(backend) {
         }
     });
     events.connectToServer(path + "/.socket2.sock");
+    }
     // Listen only for output volume changes; never open a keyboard device.
     connect(&volumeEvents, &QProcess::readyReadStandardOutput, this, [this] {
         while (volumeEvents.canReadLine()) {
@@ -96,9 +117,9 @@ Overlay::Overlay(Backend &backend) : model(backend) {
     });
     QDir mice("/dev/input/by-id");
     const auto files = mice.entryList({"*-event-mouse"}, QDir::System | QDir::Files);
-    if (files.empty())
+    if (!kde && files.empty())
         qFatal("event=no_mouse");
-    for (const auto &name : files) {
+    for (const auto &name : (kde ? QStringList{} : files)) {
         int fd = ::open(QFile::encodeName(mice.filePath(name)), O_NONBLOCK | O_RDONLY | O_CLOEXEC);
         auto device = new QFile(this);
         if (fd < 0 ||
@@ -132,12 +153,16 @@ Overlay::Overlay(Backend &backend) : model(backend) {
     timer.setTimerType(Qt::PreciseTimer);
     timer.start(16);
     show();
-    qInfo("event=overlay_started devices=%lld", static_cast<long long>(files.size()));
+    qInfo("event=overlay_started backend=%s", kde ? "kwin" : "hyprland");
 }
 /** @brief Keep the recovery process outside the application's systemd unit.
  * The pipe closes on a crash. A missed heartbeat covers a frozen GUI too.
  */
 void Overlay::setReplacement(bool enable) {
+    if (kde) {
+        if (kwin && !enable) kwin->release();
+        return;
+    }
     if (replacing == enable)
         return;
     replacing = enable;
@@ -175,6 +200,8 @@ Overlay::~Overlay() {
 }
 /** @brief Coalesce many physical reports into one compositor request per frame. */
 void Overlay::query() {
+    if (kde)
+        return;
     // Compositor warps can move the pointer without a physical mouse report.
     if ((!dirty && now() - lastQuery < .4) || pending)
         return;
@@ -246,7 +273,11 @@ void Overlay::tick() {
         return;
     double t = now();
     auto settings = model.data();
-    if (isExposed() && settings.value("replace").toBool())
+    if (kde && kwin && kwin->hasBridge() && t - heartbeat > .4 && isExposed() && paintedFrames > 0) {
+        kwin->renew(settings.value("replace").toBool());
+        heartbeat = t;
+    }
+    if (!kde && isExposed() && settings.value("replace").toBool())
         setReplacement(true);
     if (replacing && t - heartbeat > .5 && (!pending || t - lastQuery < .5)) {
         guard.write("alive\n");
@@ -260,7 +291,7 @@ void Overlay::tick() {
         (t - std::max({motion.last, motion.tap, motion.roll, motion.voice}) > 2 && !yarn) ? 80 : 16;
     if (timer.interval() != interval)
         timer.start(interval);
-    int r = settings.value("size").toInt() * 2;
+    int r = settings.value("size").toInt() * 2 + (kde ? 20 : 0);
     QRect area(motion.pos.toPoint() - QPoint(r, r), QSize(2 * r, 2 * r));
     if (yarn)
         area = area.united(QRect(motion.ball.toPoint() - QPoint(17, 17), QSize(34, 34)));
@@ -286,6 +317,7 @@ void Overlay::paintEvent(QPaintEvent *event) {
     }
     double scale = s.value("size").toDouble() / 64;
     p.translate(motion.pos);
+    if (kde && !s.value("replace").toBool()) p.translate(16, 18);
     if (s.value("replace").toBool()) {
         // A contrasting paw pad marks the exact hotspot during every pose.
         p.setPen(QPen(Qt::white, 1.4));
@@ -296,4 +328,26 @@ void Overlay::paintEvent(QPaintEvent *event) {
     if (s.value("animal") == "picture")
         p.translate(18, -21);
     drawPet(p, s, motion, frame);
+    ++paintedFrames;
+}
+
+void Overlay::updatePosition(QPointF position) {
+    if (kde && !QRectF(QPointF(0, 0), QSizeF(size())).contains(position)) {
+        motion.ready = false;
+        if (kwin) kwin->release();
+        update();
+        return;
+    }
+    const double before = motion.dizzy, happy = motion.happy;
+    const bool first = !motion.ready;
+    motion.move(position, now());
+    if (first && kde)
+        qInfo("event=kwin_cursor_sample_received");
+    if (!model.active()) return;
+    if (motion.dizzy != before) play("fall");
+    else if (motion.happy != happy && now() - happy > 1) play("purr");
+    if (motion.grabbed) {
+        motion.ball = motion.pos;
+        motion.speed = motion.velocity * 38;
+    }
 }

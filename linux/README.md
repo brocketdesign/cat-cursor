@@ -1,8 +1,8 @@
 ![Cat Cursor settings](share/studio.png)
 
-# Cat Cursor for Hyprland
+# Cat Cursor for Linux (experimental)
 
-Local Linux adaptation of [Cat Cursor](https://github.com/brocketdesign/cat-cursor).
+Based on the original experimental Linux adaptation by [Jiri Popek (jardous)](https://github.com/brocketdesign/cat-cursor/pull/10), commit `8e47c43`, retaining its MIT license. Local adaptation of [Cat Cursor](https://github.com/brocketdesign/cat-cursor).
 The presets and sound effects come from upstream revision
 `6c4a85cf945ceb73bed632f1c0c596e6c654696a`. The build translates the Windows
 rig, poses and shader to C++ and OpenGL. The Hyprland event handling and Qt
@@ -46,3 +46,76 @@ and GoogleTest. Run `bin/test` then `cmake --install build --prefix ~/.local`.
 `python import_styles.py` refreshes the preset data from `../Sources/Style.swift`.
 The converter in `port.py` depends on the source layout at the revision above.
 Review its line ranges when changing `Pose.cs`, `Rig.cs` or `cat.hlsl`.
+
+
+## KDE Plasma Wayland
+
+The KDE support uses KWin's documented scripting API (`workspace.cursorPosChanged`)
+and a click-through layer-shell window. The temporary script is loaded only while
+the application runs and is unloaded at normal shutdown. It does not request
+`/dev/input` access or persist compositor configuration. Coordinates never go
+to a server or log. Without the optional native effect, the pet follows the
+pointer while the normal cursor remains visible. Click/wheel reactions and
+pointer replacement are disabled in that fallback.
+
+Build the Qt companion as usual, then launch from the checkout:
+
+    cmake -S linux -B linux/build
+    cmake --build linux/build -j4
+    linux/build/catcursor
+
+For complete pointer replacement and button/wheel reactions, build the optional
+effect against the exact active KWin development headers and version:
+
+    cmake -S linux -B linux/build -DCATCURSOR_KWIN_EFFECT=ON
+    cmake --build linux/build -j4
+    linux/bin/test-kwin
+
+The additional development tools are KWin development files and
+extra-cmake-modules. GLM is discovered from the system or the ignored
+`linux/.deps/glm` directory. The effect is never auto-installed, auto-loaded
+or enabled. For a manually approved installation, a distro package or admin
+may install only the `kwin-effect` component to Qt's plugin directory:
+
+    cmake --install linux/build --prefix /usr --component kwin-effect
+
+This installation usually requires administrator privileges; first verify that
+the configured Qt plugins directory matches the local distro. The effect can
+then be loaded explicitly for the current session:
+
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect catcursorbridge
+    linux/build/catcursor
+
+Quit Cat Cursor before unloading:
+
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect catcursorbridge
+
+The effect accepts a short lease only from the D-Bus owner of Cat Cursor.
+It restores the pointer on app exit, after 1.8 seconds without a heartbeat,
+on the lock screen, or when the effect is unloaded. Mouse reactions are sent
+only to the owner of the lease; no keyboard data is collected. A disconnected
+or unresponsive app cannot keep the system cursor hidden.
+
+Limitations: tested on a single primary display (including fractional
+scaling). Other compositors, multiple outputs, and X11 remain unsupported by
+this KDE backend. The experimental Hyprland backend is retained, but was not
+rerun on a physical Hyprland session. Upstream toy additions are not all ported;
+the Linux editor includes the original animated rig, presets and yarn from PR #10.
+
+### Tests
+
+    ctest --test-dir linux/build --output-on-failure
+    glslangValidator -S frag linux/build/cat.frag
+    linux/build/catcursor --smoke-test
+    linux/bin/test-kwin
+
+The last command starts a private virtual KWin and D-Bus session on the local
+computer, without installing a plugin into the running desktop. It checks
+unauthorized lease denial, rendering, normal shutdown, heartbeat loss, and
+process crash recovery. The native effect was tested against KWin 6.8.4, not
+loaded into the user's main compositor. Older Plasma versions may require an
+API/ABI adaptation.
+
+The source project has no top-level license file as of this revision. The MIT
+file in this directory describes the new Linux code only. Please seek upstream
+licensing clarification before standalone binary distribution.

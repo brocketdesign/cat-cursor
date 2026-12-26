@@ -1,5 +1,7 @@
 #pragma once
 #include "backend.h"
+#include "kwincursor.h"
+#include <memory>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QLocalSocket>
@@ -14,6 +16,9 @@ class Overlay final : public QRasterWindow {
     QElapsedTimer clock;
     QTimer timer;
     QLocalSocket ipc, events;
+    std::unique_ptr<KWinCursorSource> kwin;
+    bool kde = KWinCursorSource::isKDE();
+    void updatePosition(QPointF position);
     QString socketPath;
     QProcess guard, volumeEvents;
     double heartbeat = -1, lastQuery = -1, volumeChange = -1;
@@ -23,6 +28,7 @@ class Overlay final : public QRasterWindow {
     QRect previous;
     double frame = 0, lastSound = -2;
     bool dirty = true, pending = false;
+    int paintedFrames = 0;
     QByteArray reply;
     void play(QString name);
     void tick();
@@ -37,4 +43,5 @@ class Overlay final : public QRasterWindow {
     explicit Overlay(Backend &backend);
     /** @brief Release the normal pointer before exiting. */
     ~Overlay() override;
+    bool rendered() const { return paintedFrames > 0; }
 };

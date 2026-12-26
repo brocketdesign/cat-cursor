@@ -26,6 +26,8 @@ add_custom_command(OUTPUT rig.inc shader.inc cat.frag
 target_sources(catcursor_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/rig.inc ${CMAKE_CURRENT_BINARY_DIR}/shader.inc)
 target_include_directories(catcursor_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(catcursor_core PRIVATE epoxy)
+find_path(GLM_INCLUDE_DIR glm/glm.hpp HINTS "${CMAKE_CURRENT_SOURCE_DIR}/.deps/glm" REQUIRED)
+target_include_directories(catcursor_core PRIVATE "${GLM_INCLUDE_DIR}")
 target_include_directories(catcursor_core PUBLIC src)
 target_link_libraries(catcursor_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
@@ -54,3 +56,20 @@ install(TARGETS catcursor RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/catcursor.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/catcursor.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/catcursor)
+
+# Optional native KWin bridge, built against the exact installed KWin ABI.
+# Never installed or enabled by the default app build.
+option(CATCURSOR_KWIN_EFFECT "Build optional KDE Plasma cursor replacement effect" OFF)
+if(CATCURSOR_KWIN_EFFECT)
+  find_package(Qt6 REQUIRED COMPONENTS Widgets)
+  find_package(KWin REQUIRED)
+  add_library(catcursorbridge MODULE kwin-effect/bridge.cpp)
+  target_link_libraries(catcursorbridge PRIVATE KWin::kwin Qt6::DBus)
+  set_target_properties(catcursorbridge PROPERTIES PREFIX ""
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins/kwin/effects/plugins")
+  target_compile_options(catcursorbridge PRIVATE -Wall -Wextra)
+endif()
+if(CATCURSOR_KWIN_EFFECT)
+  include(GNUInstallDirs)
+  install(TARGETS catcursorbridge LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/qt6/plugins/kwin/effects/plugins" COMPONENT kwin-effect EXCLUDE_FROM_ALL)
+endif()

@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "kwincursor.h"
 #include <QCoreApplication>
 /** @brief Leave the event loop so the pointer guard restores the native cursor. */
 void Backend::quitApp() { QCoreApplication::exit(0); }
@@ -9,7 +10,7 @@ void Backend::quitApp() { QCoreApplication::exit(0); }
 #include <QSettings>
 
 /** @brief Keep tests and offscreen previews independent of personal settings. */
-Backend::Backend(bool persist) : saving(persist) {
+Backend::Backend(bool persist) : saving(persist), replacementAvailable(!KWinCursorSource::isKDE() || KWinCursorSource::bridgeAvailable()) {
     QFile file(":/styles.json");
     if (!file.open(QIODevice::ReadOnly))
         qFatal("event=presets_missing");
@@ -21,17 +22,18 @@ Backend::Backend(bool persist) : saving(persist) {
                                {"yarn", false},
                                {"index", 0},
                                {"image", ""},
-                               {"replace", true}});
+                               {"replace", supportsReplacement()}});
     if (saving) {
-        QSettings prefs("CatCursor", "Hyprland");
+        QSettings prefs("CatCursor", KWinCursorSource::isKDE() ? "KDE" : "Hyprland");
         styles.append(prefs.value("custom").toList());
         options.insert(prefs.value("settings").toMap());
+        if (!supportsReplacement()) options["replace"] = false;
     }
 }
 /** @brief Persist both the active design and named copies. */
 void Backend::publish() {
     if (saving) {
-        QSettings prefs("CatCursor", "Hyprland");
+        QSettings prefs("CatCursor", KWinCursorSource::isKDE() ? "KDE" : "Hyprland");
         prefs.setValue("custom", styles.mid(18));
         prefs.setValue("settings", options);
         prefs.sync();
@@ -58,7 +60,7 @@ void Backend::choose(int index) {
 }
 /** @brief Apply one of the known controls. */
 void Backend::set(const QString &key, QVariant value) {
-    if (!options.contains(key) || options[key] == value)
+    if ((key == "replace" && !supportsReplacement()) || !options.contains(key) || options[key] == value)
         return;
     options[key] = value;
     publish();
@@ -89,3 +91,5 @@ void Backend::toggle() {
 }
 /** @brief Trigger the selected character's call. */
 void Backend::speak() { emit meow(); }
+
+bool Backend::supportsReplacement() const { return replacementAvailable; }

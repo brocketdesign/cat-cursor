@@ -92,6 +92,12 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: backend.active ? qsTr("Pause") : qsTr("Resume")
                 highlighted: true
+                background: Rectangle {
+                    radius: theme.radius
+                    color: pauseButton.down ? Qt.darker(theme.accent, 1.15) : theme.accent
+                    border.color: pauseButton.activeFocus ? theme.accentForeground : "transparent"
+                    border.width: pauseButton.activeFocus ? 2 : 0
+                }
                 contentItem: Label { text: pauseButton.text; color: theme.accentForeground; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 onClicked: backend.toggle()
             }
@@ -123,13 +129,13 @@ ApplicationWindow {
                         Setting { caption: qsTr("Size"); field: "size"; low: 24; high: 140; step: 1 }
                         Setting { caption: qsTr("Sleep after"); field: "idle"; low: 2; high: 60; step: 1 }
                         Setting { caption: qsTr("Volume"); field: "volume"; low: 0; high: 100; step: 1 }
-                        Switch { text: qsTr("Replace arrow"); checked: win.design.replace; onToggled: backend.set("replace", checked) }
-                        Switch { text: qsTr("Ball of yarn"); checked: win.design.yarn; onToggled: backend.set("yarn", checked) }
+                        Switch { visible: backend.supportsReplacement; text: qsTr("Replace arrow"); checked: win.design.replace; onToggled: backend.set("replace", checked) }
+                        Switch { visible: backend.supportsReplacement; text: qsTr("Ball of yarn"); checked: win.design.yarn; onToggled: backend.set("yarn", checked) }
                         Label {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             lineHeight: 1.35
-                            text: qsTr("Double-click to call out. Shake gently for hearts or quickly for a tumble. Drag and release the yarn to throw it.") + "\n\n" + qsTr("Hide keeps the cursor running. Open Cat Cursor again to return here.")
+                            text: (backend.supportsReplacement ? qsTr("Double-click to call out. Shake gently for hearts or quickly for a tumble. Drag and release the yarn to throw it.") : qsTr("KDE keeps the original pointer visible. Shake gently for hearts or quickly for a tumble.")) + "\n\n" + qsTr("Hide keeps the cursor running. Open Cat Cursor again to return here.")
                         }
                     }
                     ColumnLayout {

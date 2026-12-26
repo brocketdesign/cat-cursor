@@ -19,6 +19,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantMap data READ data NOTIFY changed)
     Q_PROPERTY(QStringList names READ names NOTIFY changed)
     Q_PROPERTY(bool active READ active NOTIFY changed)
+    Q_PROPERTY(bool supportsReplacement READ supportsReplacement CONSTANT)
   public:
     /** @brief Load presets, optionally restoring the user's preferences. */
     explicit Backend(bool persist = false);
@@ -28,6 +29,7 @@ class Backend : public QObject {
     QStringList names() const;
     /** @brief Whether the cursor is enabled. */
     bool active() const { return enabled; }
+    bool supportsReplacement() const;
     /** @brief Change a single preference. */
     Q_INVOKABLE void set(const QString &key, QVariant value);
     /** @brief Switch design while preserving cursor controls. */
@@ -54,5 +56,6 @@ class Backend : public QObject {
     QVariantList styles;
     QVariantMap options;
     bool enabled = true, saving = false;
+    bool replacementAvailable = false;
     void publish();
 };
