@@ -287,7 +287,7 @@ struct CursorSettings: View {
             Divider()
             toggle("cursor.hideArrow", $model.hidePointer)
             toggle("cursor.dot", $model.showDot).disabled(!model.hidePointer)
-            toggle("cursor.typing", $model.hideTyping); toggle("cursor.naps", $model.naps)
+            toggle("cursor.typing", $model.hideTyping); toggle("cursor.naps", $model.naps); toggle("cursor.volumeTalk", $model.volumeTalk)
             Divider()
             toggle("cursor.sounds", Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) }))
             slider("cursor.volume", .volume, $model.soundVolume, 0.05...1) { model.sound(.meow) }.disabled(!model.sounds).opacity(model.sounds ? 1 : 0.45)

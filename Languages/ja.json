@@ -114,6 +114,7 @@
     "cursor.dot": "クリックする位置に点を表示",
     "cursor.typing": "入力中はどいてもらう",
     "cursor.naps": "離れている間は昼寝",
+    "cursor.volumeTalk": "音量を変えたら話す",
     "cursor.sounds": "効果音",
     "cursor.volume": "音量",
     "cursor.login": "ログイン時に開く",

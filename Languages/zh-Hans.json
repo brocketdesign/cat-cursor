@@ -114,6 +114,7 @@
     "cursor.dot": "点击位置显示小圆点",
     "cursor.typing": "打字时让到一边",
     "cursor.naps": "离开时打盹",
+    "cursor.volumeTalk": "调节音量时说话",
     "cursor.sounds": "音效",
     "cursor.volume": "音量",
     "cursor.login": "登录时自动打开",
