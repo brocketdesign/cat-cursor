@@ -101,6 +101,10 @@ enum SelfTest {
                 check("its file stays in its folder", l?.file?.deletingLastPathComponent().resolvingSymlinksInPath().path == Lang.folder.resolvingSymlinksInPath().path)
                 check("the language is remembered", { _ = Model(); return Lang.now?.id == l?.id }()); let had = Lang.all.count; _ = try? Lang.add(u); check("adding it again replaces it", Lang.all.count == had)
                 try? FileManager.default.removeItem(at: Lang.folder); m.language = ""
+                check("yarn is the first design", m.look == .yarn); m.look = .parts; check("the chosen design is remembered", Model().look == .parts); m.look = .yarn
+                var gone = 0; let bar = NSStatusBar.system.statusItem(withLength: 24); var p: MenuPanel? = bar.button.map { MenuPanel(CatMenu(model: m, yarnOut: false, throwYarn: {}, customize: {}, quit: {}), under: $0) { gone += 1 } }
+                let z = p?.frame.size ?? .zero; check("the menu has a size and can take keys", z.width == 336 && z.height > 400 && z.height < 620 && p?.canBecomeKey == true, "\(z)")
+                p?.close(); p?.close(); check("the menu closes once", gone == 1, "\(gone)"); p = nil; NSStatusBar.system.removeStatusItem(bar)
             }
             Lang.use("en")
         }
@@ -158,19 +162,25 @@ enum SelfTest {
         }
     }
 
-    /// Pictures of the settings in every language, drawn without showing a window.
+    /// Pictures of the settings, the language picker and the menu in every language, drawn without showing a window. "--quick" does English only.
     static func langSheet(_ dir: String) {
-        let m = Model(), was = (m.language, m.selected)
-        for l in Lang.all { m.language = l.id
-            for (n, tab, id, h) in [("style", 0, "bear", 730.0), ("hero", 0, "voltpaw", 1150), ("cursor", 1, "bear", 860), ("emoji", 0, "frog", 730)] {
-                m.selected = id; m.language = l.id == "en" ? "fr" : "en"; let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 940, height: h), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false), v = NSHostingView(rootView: Studio(model: m, tab: tab))
-                w.contentView = v; v.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date() + 0.15); m.language = l.id; RunLoop.main.run(until: Date() + 0.25)     // switched while open
-                if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(l.id)-\(n).png")) }
-                w.contentView = nil
-            }
+        let m = Model(), was = (m.language, m.selected, m.look), quick = CommandLine.arguments.contains("--quick")
+        func shot<V: View>(_ v: V, _ name: String, _ size: CGSize? = nil, then: () -> Void = {}) {
+            let h = NSHostingView(rootView: v), z = size ?? h.fittingSize, w = NSWindow(contentRect: CGRect(origin: .zero, size: z), styleMask: size == nil ? [.borderless] : [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false; w.contentView = h; h.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date() + 0.12); then(); RunLoop.main.run(until: Date() + 0.3)
+            if let r = h.bitmapImageRepForCachingDisplay(in: h.bounds) { h.cacheDisplay(in: h.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(name).png")) }
+            w.contentView = nil
+        }
+        for l in Lang.all where !quick || l.id == "en" {
+            for k in Look.allCases { for tab in 0..<6 where l.id == "en" || (k == .yarn) == (tab % 2 == 0) || tab == 5 {
+                m.look = k; m.selected = ["bear", "fox", "marmalade", "voltpaw", "midnight", "smoke"][tab]; m.language = l.id == "en" ? "fr" : "en"
+                shot(Studio(model: m, tab: tab), "\(l.id)-\(k.rawValue)-\(tab)", CGSize(width: 940, height: 730)) { m.language = l.id }       // switched while open
+            } }
+            m.selected = "frog"; shot(Studio(model: m, tab: 2), "\(l.id)-emoji", CGSize(width: 940, height: 730))
+            for (k, id) in [(Look.yarn, "marmalade"), (.parts, "midnight")] { m.look = k; m.selected = id; shot(LanguagePicker(model: m) {}, "\(l.id)-picker-\(k.rawValue)"); shot(CatMenu(model: m, yarnOut: false, throwYarn: {}, customize: {}, quit: {}), "\(l.id)-menu-\(k.rawValue)") }
             for s in [Style.builtins[0], Style.builtins[12], Style.builtins[17]] { if let i = Still.image(s, act: .meow, t: 0.5, scale: 2) { Still.png(i, "\(dir)/\(l.id)-says-\(s.id).png") } }
         }
-        (m.language, m.selected) = was
+        (m.language, m.selected, m.look) = was
     }
 
     /// Picture of one of this app's own windows (needs no Screen Recording permission).

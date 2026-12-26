@@ -2,9 +2,9 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model = Model()
-    var overlay: Overlay!, item: NSStatusItem!, window: NSWindow?
+    var overlay: Overlay!, item: NSStatusItem!, window: NSWindow?, panel: MenuPanel?
     private var hotKey: EventHotKeyRef?, iconWork: DispatchWorkItem?
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -12,7 +12,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         if !me.isEmpty, NSRunningApplication.runningApplications(withBundleIdentifier: me).count > 1 { NSApp.terminate(nil); return }
         overlay = Overlay(); overlay.model = model
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        let menu = NSMenu(); menu.delegate = self; item.menu = menu
+        item.button?.target = self; item.button?.action = #selector(openMenu); item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         model.onToggle = { [weak self] on in on ? self?.overlay.start() : self?.overlay.stop() }
         model.onStyle = { [weak self] in self?.refreshIcons() }
         model.onLanguage = { [weak self] in self?.buildMainMenu() }
@@ -42,27 +42,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         iconWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: w)
     }
 
-    func menuNeedsUpdate(_ m: NSMenu) {
-        m.removeAllItems()
-        func add(_ t: String, _ a: Selector, _ on: Bool = false, key: String = "") { let i = NSMenuItem(title: t, action: a, keyEquivalent: key); i.target = self; i.state = on ? .on : .off; m.addItem(i) }
-        let t = NSMenuItem(title: model.enabled ? L("menu.off") : L("menu.on"), action: #selector(toggle), keyEquivalent: "c"); t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
-        m.addItem(.separator())
-        let styles = NSMenuItem(title: L("menu.style"), action: nil, keyEquivalent: ""), sub = NSMenu()
-        for s in model.all { let i = NSMenuItem(title: s.title, action: #selector(pick(_:)), keyEquivalent: ""); i.target = self; i.representedObject = s.id; i.state = s.id == model.selected ? .on : .off; let g = Thumbs.image(s).copy() as! NSImage; g.size = NSSize(width: 26, height: 26); i.image = g; sub.addItem(i) }
-        styles.submenu = sub; m.addItem(styles)
-        add(overlay.yarn.present ? L("menu.yarnAway") : L("menu.yarnThrow"), #selector(yarn))
-        m.items.last?.isEnabled = model.enabled
-        add(L("menu.sounds"), #selector(toggleSounds), model.sounds)
-        m.addItem(.separator())
-        add(L("menu.customize"), #selector(openStudio), key: ",")
-        add(L("menu.quit"), #selector(quit), key: "q")
-        m.autoenablesItems = false
+    /// Our own menu, drawn in Play.swift.
+    @objc func openMenu() {
+        if let p = panel { p.close(); return }
+        guard let b = item.button else { return }
+        let v = CatMenu(model: model, yarnOut: overlay.yarn.present, throwYarn: { [weak self] in self?.panel?.close(); self?.yarn() }, customize: { [weak self] in self?.panel?.close(); self?.openStudio() }, quit: { NSApp.terminate(nil) })
+        let p = MenuPanel(v, under: b) { [weak self] in self?.panel = nil; self?.item.button?.highlight(false) }
+        panel = p; p.makeKeyAndOrderFront(nil); DispatchQueue.main.async { b.highlight(self.panel != nil) }
     }
     @objc func toggle() { model.enabled.toggle() }
-    @objc func toggleSounds() { model.sounds.toggle(); model.sound(.meow) }
-    @objc func pick(_ i: NSMenuItem) { if let s = i.representedObject as? String { model.selected = s } }
     @objc func yarn() { overlay.yarn.present ? overlay.yarn.remove() : overlay.yarn.toss(from: NSEvent.mouseLocation) }
-    @objc func quit() { NSApp.terminate(nil) }
 
     @objc func openStudio() {
         if window == nil {
