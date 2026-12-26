@@ -60,7 +60,7 @@ sealed class Studio : Window
 </ResourceDictionary>");
 
     readonly Model model; readonly Animator anim = new Animator(); Act act = Act.idle; bool bones, filling; int tab;
-    readonly Image stage = new Image { Stretch = Stretch.Fill }, badge = new Image { Width = 32, Height = 32 };
+    readonly Image stage = new Image { Stretch = Stretch.Fill }, badge = new Image { Width = 36, Height = 36, VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel side = new StackPanel { Margin = new Thickness(14) }, gallery = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 20, 14) };
     readonly ScrollViewer shelf = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled }, panel = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     readonly CheckBox power; readonly Button bone, delete, tabStyle, tabCursor; readonly Dictionary<Act, Button> moves = new Dictionary<Act, Button>();
@@ -184,7 +184,7 @@ sealed class Studio : Window
     {
         var s = model.Current; power.IsChecked = model.set.enabled; power.Content = L(model.set.enabled ? "state.on" : "state.off");
         delete.Visibility = s.IsBuiltin ? Visibility.Collapsed : Visibility.Visible; bone.IsEnabled = s.animal != Animal.picture;
-        if (shown != s.Key) { shown = s.Key; badge.Source = Source(Still.Head(s, 64)); }
+        if (shown != s.Key) { shown = s.Key; badge.Source = Source(Still.Badge(s, 72)); }
         var list = model.custom.AsEnumerable().Reverse().Concat(Skin.Builtins).ToList(); string now = s.id + string.Join("\n", list.Select(x => x.Key));
         if (listed != now)
         {

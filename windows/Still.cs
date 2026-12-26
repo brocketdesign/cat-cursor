@@ -50,6 +50,21 @@ static class Still
         return Image(s, Act.sit, 0, -1.75f, px / side + 0.0001f, new RectangleF(120 - side / 2, 92, side, side), 0, false, p => { p.headPitch = 0.3f; p.headRoll = 0.1f; p.eyeOpen = 1; p.earBack = 0; return p; });
     }
 
+    /// The head in a round badge. Its middle is the picture's middle, so text beside it lines up.
+    public static Bitmap Badge(Style s, int px)
+    {
+        var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(b)) using (var gold = new SolidBrush(Style.Rgb("F3CB57")))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half; g.FillEllipse(gold, 0, 0, px, px);
+            if (s.animal == Animal.picture) { Sticker.Use(s, img => g.DrawImage(img, px * 0.12f, px * 0.12f, px * 0.76f, px * 0.76f)); return b; }
+            float side = s.animal == Animal.bunny ? 124 : 96, y = s.animal == Animal.bunny ? 78 : 74;
+            using (var i = Image(s, Act.sit, 0, -1.75f, px / side + 0.0001f, new RectangleF(120 - side / 2, y, side, side), 0, false, p => { p.headPitch = 0.3f; p.headRoll = 0.1f; p.eyeOpen = 1; p.earBack = 0; p.tailSide = 0; p.tailUp = 0; return p; }))
+            using (var q = new TextureBrush(i)) g.FillEllipse(q, 0, 0, px, px);
+        }
+        return b;
+    }
+
     public static Bitmap AppIcon(Style s, int px)
     {
         var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb);
