@@ -125,6 +125,15 @@ enum SelfTest {
         rack.isReleasedWhenClosed = false; rack.contentView = dye; dye.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         func well(_ v: NSView) -> NSView? { v is NSColorWell ? v : v.subviews.lazy.compactMap(well).first }
         let pot = well(dye); check("any colour can be clicked", pot.map { dye.hitTest($0.convert(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY), to: dye.superview)) === $0 } ?? false)
+        // Own colours for paws and chest: unset they follow the pattern, and what the swatches show is what gets drawn
+        func has(_ s: Style, _ hex: String) -> Bool {
+            guard let i = Still.image(s, heading: -1.6), let d = i.dataProvider?.data as Data? else { return false }; let c = NSColor(hex: hex).rgba * 255; var n = 0
+            for y in 0..<i.height { for x in 0..<i.width { let o = y * i.bytesPerRow + x * 4; if d[o + 3] == 255, abs(Float(d[o]) - c.x) < 24, abs(Float(d[o + 1]) - c.y) < 24, abs(Float(d[o + 2]) - c.z) < 24 { n += 1 } } }; return n > 60
+        }
+        for s in Style.builtins where s.animal != .picture {
+            var p = s, c = s; p.paws = "00FF00"; c.chest = "00FF00"
+            check("\(s.name): own paws and chest", !has(s, "00FF00") && has(p, "00FF00") && has(c, "00FF00") && p.pawColor == "00FF00" && c.chestColor == "00FF00" && (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(p))) == p)
+        }
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#

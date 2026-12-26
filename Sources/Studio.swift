@@ -212,6 +212,10 @@ struct StyleEditor: View {
     @State private var wait: DispatchWorkItem?       // the pictures on the tiles follow a moment later, so dragging stays smooth
     private func bind<T>(_ k: WritableKeyPath<Style, T>) -> Binding<T> { Binding(get: { model.current[keyPath: k] }, set: { v in model.edit { $0[keyPath: k] = v } }) }
     private func color(_ t: String, _ k: WritableKeyPath<Style, String>) -> some View { Swatches(label: t, look: model.look, hex: bind(k)) }
+    /// A colour that follows the pattern until you choose one.
+    private func ownColor(_ t: String, _ k: WritableKeyPath<Style, String?>, _ now: KeyPath<Style, String>) -> some View {
+        Swatches(label: t, look: model.look, hex: Binding(get: { model.current[keyPath: now] }, set: { v in model.edit { $0[keyPath: k] = v } }), reset: model.current[keyPath: k] == nil ? nil : { model.edit { $0[keyPath: k] = nil } })
+    }
     private func slider(_ t: String, _ p: Bit, _ k: WritableKeyPath<Style, Float>, _ r: ClosedRange<Double>) -> some View {
         PlaySlider(label: t, part: p, look: model.look, style: model.current, range: r, value: Binding(get: { Double(model.current[keyPath: k]) }, set: { v in model.edit { $0[keyPath: k] = Float(v) } }))
     }
@@ -241,6 +245,7 @@ struct StyleEditor: View {
                     tiles(L("edit.pattern"), Pattern.allCases, s.pattern, \.label, { $0.pattern = $1 }) { $0.pattern = $1 }
                     color(L("edit.mainColour"), \.fur)
                     if s.pattern != .solid || s.animal == .bear { color(L("edit.secondColour"), \.fur2) }
+                    ownColor(L("edit.paws"), \.paws, \.pawColor); ownColor(L("edit.chest"), \.chest, \.chestColor)
                     color(L("edit.insideEars"), \.inner)
                 }
             case 1:

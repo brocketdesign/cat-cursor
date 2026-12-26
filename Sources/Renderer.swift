@@ -6,7 +6,7 @@ private let shaderSource = """
 #include <metal_stdlib>
 using namespace metal;
 struct Prim { float4 a, b, sh, up, info; };
-struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3; };
+struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, paw, chest, p1, p2, p3; };
 struct V { float4 pos [[position]]; };
 vertex V vs(uint i [[vertex_id]]) { float2 p = float2((i << 1) & 2, i & 2); V o; o.pos = float4(p * 2 - 1, 0, 1); return o; }
 
@@ -111,11 +111,13 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             if (part == 8 && pat == 7) m = 1;
         }
         col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        if (u.chest.w > 0 && part <= 1) col = mix(col, u.chest.rgb, part == 0 ? smoothstep(.12, .2, -dorsal - .1) : smoothstep(.0, .1, -dorsal - .15));   // chest and tummy, where a tuxedo is white
         if (pat >= 6) {                                                        // boots and belt in the cape's colour
             float ac = part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
             col = mix(col, u.acc.rgb, ac);
         }
         if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;                       // fox socks
+        if (u.paw.w > 0) col = mix(col, u.paw.rgb, part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.72, .76, T) : 0.0);   // paws, with a short sock
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
