@@ -17,6 +17,16 @@ final class Sounds {
 
     private let queue = DispatchQueue(label: "sounds", qos: .userInteractive)   // waking the speakers must never stall the cat
     private var players: [String: [AVAudioPlayer]] = [:]
+    private var closed = false
+
+    /// Runs on every exit(), and so on NSApp.terminate too: quitting mid-sound can leave a dead stream in coreaudiod, and enough of them make all sound glitch.
+    private init() { atexit { Sounds.shared.close() } }
+    private func close() {
+        queue.sync {
+            closed = true
+            players.values.joined().forEach { $0.stop() }; players = [:]
+        }
+    }
 
     func play(_ a: Act, _ animal: Animal, volume: Double) {
         guard let n = Self.name(a, animal) else { return }
@@ -26,6 +36,7 @@ final class Sounds {
     func broken() -> [String] { queue.sync { Self.names.filter { !start($0, 0) } } }
 
     private func start(_ n: String, _ volume: Float) -> Bool {
+        if closed { return false }
         if players[n] == nil {
             guard let u = Bundle.main.url(forResource: n, withExtension: "wav", subdirectory: "Sounds") else { return false }
             players[n] = (0..<(n.hasPrefix("tap") ? 4 : 1)).compactMap { _ in try? AVAudioPlayer(contentsOf: u) }
