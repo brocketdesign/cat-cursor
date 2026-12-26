@@ -225,7 +225,8 @@ static unsafe class ColorText
             float* none = stackalloc float[4]; none[0] = none[1] = none[2] = none[3] = 0;
             ((delegate* unmanaged[Stdcall]<IntPtr, void>)Fn(rt, 48))(rt);
             ((delegate* unmanaged[Stdcall]<IntPtr, float*, void>)Fn(rt, 47))(rt, none);
-            fixed (char* c = s) ((delegate* unmanaged[Stdcall]<IntPtr, char*, int, IntPtr, float*, IntPtr, int, int, void>)Fn(rt, 27))(rt, c, s.Length, fmt, box, brush, 4, 0);     // 4 = colour fonts
+            int colorFont = Native.Win7OrOlder ? 0 : 4;      // 4 = D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, Windows 10 1709+ only
+            fixed (char* c = s) ((delegate* unmanaged[Stdcall]<IntPtr, char*, int, IntPtr, float*, IntPtr, int, int, void>)Fn(rt, 27))(rt, c, s.Length, fmt, box, brush, colorFont, 0);
             Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, int>)Fn(rt, 49))(rt, IntPtr.Zero, IntPtr.Zero));
             Native.GdiFlush();
         }

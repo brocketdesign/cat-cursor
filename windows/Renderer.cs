@@ -25,6 +25,7 @@ sealed class Surface : IDisposable
 }
 
 /// Draws the cat with Direct3D 11, which every Windows 10 and 11 has. Without a graphics card it falls back to the processor.
+/// On Windows 7 SP1, install Microsoft KB4019990 for d3dcompiler_47.dll.
 sealed unsafe class Renderer
 {
     static Renderer shared; static readonly object gate = new object();
@@ -70,7 +71,9 @@ sealed unsafe class Renderer
     static IntPtr Compile(string entry, string target)
     {
         byte[] src; using (var r = Assembly.GetExecutingAssembly().GetManifestResourceStream("cat.hlsl")) using (var m = new MemoryStream()) { r.CopyTo(m); src = m.ToArray(); }
-        int hr = D3DCompile(src, (IntPtr)src.Length, "cat.hlsl", IntPtr.Zero, IntPtr.Zero, entry, target, 1 << 15, 0, out var code, out var err);
+        IntPtr code, err; int hr;
+        try { hr = D3DCompile(src, (IntPtr)src.Length, "cat.hlsl", IntPtr.Zero, IntPtr.Zero, entry, target, 1 << 15, 0, out code, out err); }
+        catch (DllNotFoundException) { throw new InvalidOperationException("d3dcompiler_47.dll is missing. On Windows 7 SP1, install Microsoft KB4019990 (Platform Update)."); }
         if (hr < 0) throw new InvalidOperationException("Shader: " + (err == IntPtr.Zero ? hr.ToString("X8") : Marshal.PtrToStringAnsi(Ptr(err))));
         Release(ref err); return code;
     }
