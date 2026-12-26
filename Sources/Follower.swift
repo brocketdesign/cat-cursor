@@ -15,7 +15,7 @@ final class Follower {
     let anim = Animator()
     var pos = CGPoint(x: 400, y: 400)
     var size: CGFloat = 1                 // points per rig unit
-    var allowSleep = true
+    var allowSleep = true, volumeTalk = true
     var toy = Plaything.none              // what it plays with when nothing happens
     private(set) var shrink: CGFloat = 1
     private(set) var idle: Double = 0
@@ -111,7 +111,7 @@ final class Follower {
         else if m.rightClicks > 0 { anim.play(.rightPaw, restart: true); cue = .rightPaw }
         else if m.otherClicks > 0 { anim.play(.bothPaws, restart: true); cue = .bothPaws }
         else if dragging { anim.play(.drag) }
-        else if let v = m.volume {
+        else if volumeTalk, let v = m.volume {
             anim.loudness = v
             let again = act == .meow
             anim.play(.meow, restart: true); cue = .meow
