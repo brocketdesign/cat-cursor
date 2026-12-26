@@ -4,7 +4,7 @@ Every language is one file in this folder. The Mac and Windows apps use the same
 
 ## Make a language
 
-1. In the app, click the globe at the top of the window and choose **Create a language…**. (Or copy [`en.json`](en.json) from here.)
+1. In the app, click the speech bubble at the top of the window and choose **Create a language…**. (Or copy [`en.json`](en.json) from here.)
 2. Fill in the top of the file: the language's own name (`Deutsch`, not `German`), its short code (`de`, `pt-BR`, `zh-Hant`) and your name if you like.
 3. Translate the text on the right of each line. Leave the part on the left alone.
 
@@ -13,7 +13,7 @@ Every language is one file in this folder. The Mac and Windows apps use the same
    "delete.ask": "„{name}“ löschen?"
    ```
 
-4. Back in the app, click the globe and choose **Add a language…**. To see later changes, add the file again.
+4. Back in the app, click the speech bubble and choose **Add a language…**. To see later changes, add the file again.
 
 You can also give the file to an AI such as Claude and ask it to translate the right side. Read the result in the app before you share it.
 
