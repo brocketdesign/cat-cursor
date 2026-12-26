@@ -68,13 +68,13 @@ sealed class Studio : Window
 
     public Studio(Model m, int firstTab = 0)
     {
-        model = m; tab = firstTab; Resources = Look; Title = "Cat Cursor"; Width = 980; Height = 780; MinWidth = 880; MinHeight = 700; Background = Page; FontFamily = new FontFamily("Segoe UI"); FontSize = 13; UseLayoutRounding = true;
+        model = m; tab = firstTab; Resources = Look; Title = "猫猫光标 · 自定义"; Width = 980; Height = 780; MinWidth = 880; MinHeight = 700; Background = Page; FontFamily = new FontFamily("Microsoft YaHei UI, Microsoft YaHei, Segoe UI"); FontSize = 13; UseLayoutRounding = true;
         WindowStartupLocation = WindowStartupLocation.CenterScreen; MaxHeight = SystemParameters.WorkArea.Height; MaxWidth = Math.Max(980, SystemParameters.WorkArea.Width);
 
-        power = new CheckBox { Style = (System.Windows.Style)Look["switch"], VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(power, "Cat cursor");
+        power = new CheckBox { Style = (System.Windows.Style)Look["switch"], VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(power, "猫猫光标");
         power.Click += (o, e) => model.Toggle(power.IsChecked == true);
         var head = new DockPanel { Margin = new Thickness(20, 14, 20, 6) }; DockPanel.SetDock(power, Dock.Right); head.Children.Add(power); head.Children.Add(badge);
-        head.Children.Add(new TextBlock { Text = "Cat Cursor", FontSize = 17, FontWeight = FontWeights.Bold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(new TextBlock { Text = "猫猫光标", FontSize = 17, FontWeight = FontWeights.Bold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
 
         // The big preview
         var view = new Canvas { Width = 436, Height = 326, ClipToBounds = true, Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.SizeWE, HorizontalAlignment = HorizontalAlignment.Center };
@@ -82,26 +82,26 @@ sealed class Studio : Window
         stage.Width = 436; stage.Height = 400; Canvas.SetTop(stage, -57); view.Children.Add(stage);
         double grab = 0; view.MouseLeftButtonDown += (o, e) => { grab = e.GetPosition(view).X; view.CaptureMouse(); }; view.MouseLeftButtonUp += (o, e) => view.ReleaseMouseCapture();
         view.MouseMove += (o, e) => { if (!view.IsMouseCaptured) return; double x = e.GetPosition(view).X; anim.heading = M.wrapAngle(anim.heading + (float)(x - grab) * 0.014f); grab = x; };
-        bone = Pill("Show bones", () => { bones = !bones; bone.Background = bones ? Gold : Card; });
+        bone = Pill("显示骨骼", () => { bones = !bones; bone.Background = bones ? Gold : Card; });
         var corner = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
-        corner.Children.Add(new TextBlock { Text = "Drag to turn", FontSize = 11.5, Foreground = Soft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }); corner.Children.Add(bone);
+        corner.Children.Add(new TextBlock { Text = "拖动旋转", FontSize = 11.5, Foreground = Soft, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }); corner.Children.Add(bone);
         var top = new Grid { Height = 326 }; top.Children.Add(view); top.Children.Add(corner);
         var wrap = new Rows { Margin = new Thickness(0, 12, 0, 0) };
         foreach (Act a in Enum.GetValues(typeof(Act))) { var b = Pill(Acts.Labels[(int)a], () => { Play(a); model.Sound(a); }); b.Margin = new Thickness(3); moves[a] = b; wrap.Children.Add(b); }
         var left = new StackPanel(); left.Children.Add(top); left.Children.Add(wrap);
 
         // Style and cursor settings
-        tabStyle = Pill("Style", () => Tab(0)); tabCursor = Pill("Cursor", () => Tab(1));
+        tabStyle = Pill("样式", () => Tab(0)); tabCursor = Pill("光标", () => Tab(1));
         var tabs = new UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 10) }; tabStyle.Margin = new Thickness(0, 0, 3, 0); tabCursor.Margin = new Thickness(3, 0, 0, 0); tabs.Children.Add(tabStyle); tabs.Children.Add(tabCursor);
         panel.Content = side; var card = new Border { Background = Card, CornerRadius = new CornerRadius(14), Child = panel, Padding = new Thickness(0, 4, 2, 4) };
         var right = new DockPanel { Width = 310, Margin = new Thickness(18, 0, 0, 0) }; DockPanel.SetDock(tabs, Dock.Top); right.Children.Add(tabs); right.Children.Add(card);
         var mid = new DockPanel { Margin = new Thickness(20, 0, 20, 0) }; DockPanel.SetDock(right, Dock.Right); mid.Children.Add(right); mid.Children.Add(left);
 
         // The shelf of styles
-        delete = Pill("Delete", AskDelete);
+        delete = Pill("删除", AskDelete);
         var bar = new DockPanel { Margin = new Thickness(20, 12, 20, 8), LastChildFill = false };
-        bar.Children.Add(new TextBlock { Text = "Styles", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
-        foreach (var b in new[] { delete, Pill("Copy this style", model.Duplicate), Pill("Surprise me", () => model.Add(Skin.Surprise())) }) { b.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b); }
+        bar.Children.Add(new TextBlock { Text = "样式", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
+        foreach (var b in new[] { delete, Pill("复制此样式", model.Duplicate), Pill("随机生成", () => model.Add(Skin.Surprise())) }) { b.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b); }
         shelf.Content = gallery; shelf.PreviewMouseWheel += (o, e) => { shelf.ScrollToHorizontalOffset(shelf.HorizontalOffset - e.Delta); e.Handled = true; };
         var foot = new StackPanel(); foot.Children.Add(bar); foot.Children.Add(shelf);
 
@@ -146,7 +146,7 @@ sealed class Studio : Window
 
     void Refresh()
     {
-        var s = model.Current; power.IsChecked = model.set.enabled; power.Content = model.set.enabled ? "On" : "Off";
+        var s = model.Current; power.IsChecked = model.set.enabled; power.Content = model.set.enabled ? "开" : "关";
         delete.Visibility = s.IsBuiltin ? Visibility.Collapsed : Visibility.Visible; bone.IsEnabled = s.animal != Animal.picture;
         if (shown != s.Key) { shown = s.Key; badge.Source = Source(Still.Head(s, 64)); }
         var list = model.custom.AsEnumerable().Reverse().Concat(Skin.Builtins).ToList(); string now = s.id + string.Join("\n", list.Select(x => x.Key));
@@ -167,7 +167,7 @@ sealed class Studio : Window
     void AskDelete()
     {
         var s = model.Current;
-        if (System.Windows.MessageBox.Show(this, "Delete “" + s.name + "”? You can't get it back.", "Delete style", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK) model.Remove(s);
+        if (System.Windows.MessageBox.Show(this, "确定删除“" + s.name + "”？删除后无法恢复。", "删除样式", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK) model.Remove(s);
     }
 
     // ---- the form on the right. It is only rebuilt when different rows are needed, so typing keeps its place.
@@ -217,40 +217,40 @@ sealed class Studio : Window
 
     void StyleForm(Style s)
     {
-        Words("Name", x => x.name, (x, v) => x.name = v);
-        if (s.IsBuiltin) Note("Change anything to start your own copy.");
-        Pick("Character", Skin.AnimalLabels, x => (int)x.animal, (x, i) => { var a = (Animal)i; if (x.word == Skin.Word(x.animal)) x.word = Skin.Word(a); if (a == Animal.fox) x.fluff = 2.4f; else if (x.animal == Animal.fox) x.fluff = 1; x.animal = a; });
+        Words("名称", x => x.name, (x, v) => x.name = v);
+        if (s.IsBuiltin) Note("修改任意一项，就会自动创建属于你自己的副本。");
+        Pick("角色", Skin.AnimalLabels, x => (int)x.animal, (x, i) => { var a = (Animal)i; if (x.word == Skin.Word(x.animal)) x.word = Skin.Word(a); if (a == Animal.fox) x.fluff = 2.4f; else if (x.animal == Animal.fox) x.fluff = 1; x.animal = a; });
         if (s.animal == Animal.picture)
         {
             Words("Emoji", x => x.emoji, (x, v) => { x.emoji = Last(v); x.imageFile = null; });
-            Note("Press the Windows key and the full stop key (.) for the emoji list.");
-            var b = Pill("Use my own picture…", ChoosePicture); b.HorizontalAlignment = HorizontalAlignment.Left; b.Background = B("E4E4E2"); side.Children.Add(b);
+            Note("按 Win 键 + 句号键（.）可以打开表情列表。");
+            var b = Pill("使用我自己的图片…", ChoosePicture); b.HorizontalAlignment = HorizontalAlignment.Left; b.Background = B("E4E4E2"); side.Children.Add(b);
         }
         else
         {
-            Head("Coat"); Pick("Pattern", Skin.PatternLabels, x => (int)x.pattern, (x, i) => x.pattern = (Pattern)i);
-            Tint("Main colour", x => x.fur, (x, v) => x.fur = v);
-            if (s.pattern != Pattern.solid || s.animal == Animal.bear) Tint("Second colour", x => x.fur2, (x, v) => x.fur2 = v);
-            Tint("Inside of ears", x => x.inner, (x, v) => x.inner = v);
-            Head("Face"); Tint("Eyes", x => x.eye, (x, v) => x.eye = v); Tint("Pupils", x => x.pupil, (x, v) => x.pupil = v);
-            Slide("Eye size", 0.6, 1.4, x => x.eyeSize, (x, v) => x.eyeSize = (float)v); Slide("Pupil size", 0.3, 0.95, x => x.pupilSize, (x, v) => x.pupilSize = (float)v);
-            if (s.animal == Animal.cat || s.animal == Animal.bunny || s.animal == Animal.bear) Check("Nose", () => model.Current.nose, v => model.Edit(x => x.nose = v));
-            Head("Shape"); Slide("Body", 0.8, 1.35, x => x.chub, (x, v) => x.chub = (float)v); Slide("Head", 0.8, 1.25, x => x.head, (x, v) => x.head = (float)v);
-            Slide("Ears", 0.5, 1.5, x => x.ears, (x, v) => x.ears = (float)v); Slide("Tail", 0.4, 1.3, x => x.tail, (x, v) => x.tail = (float)v);
-            if (s.animal != Animal.bunny && s.animal != Animal.bear) Slide("Tail fluff", 0.8, 3, x => x.fluff, (x, v) => x.fluff = (float)v);
-            Head("Extras"); Pick("Wearing", Skin.AccessoryLabels, x => (int)x.accessory, (x, i) => x.accessory = (Accessory)i);
-            if (s.accessory != Accessory.none) Tint("Its colour", x => x.accessoryColor, (x, v) => x.accessoryColor = v);
+            Head("毛色"); Pick("花纹", Skin.PatternLabels, x => (int)x.pattern, (x, i) => x.pattern = (Pattern)i);
+            Tint("主色", x => x.fur, (x, v) => x.fur = v);
+            if (s.pattern != Pattern.solid || s.animal == Animal.bear) Tint("副色", x => x.fur2, (x, v) => x.fur2 = v);
+            Tint("耳朵内侧", x => x.inner, (x, v) => x.inner = v);
+            Head("五官"); Tint("眼睛", x => x.eye, (x, v) => x.eye = v); Tint("瞳孔", x => x.pupil, (x, v) => x.pupil = v);
+            Slide("眼睛大小", 0.6, 1.4, x => x.eyeSize, (x, v) => x.eyeSize = (float)v); Slide("瞳孔大小", 0.3, 0.95, x => x.pupilSize, (x, v) => x.pupilSize = (float)v);
+            if (s.animal == Animal.cat || s.animal == Animal.bunny || s.animal == Animal.bear) Check("鼻子", () => model.Current.nose, v => model.Edit(x => x.nose = v));
+            Head("体型"); Slide("身体", 0.8, 1.35, x => x.chub, (x, v) => x.chub = (float)v); Slide("头", 0.8, 1.25, x => x.head, (x, v) => x.head = (float)v);
+            Slide("耳朵", 0.5, 1.5, x => x.ears, (x, v) => x.ears = (float)v); Slide("尾巴", 0.4, 1.3, x => x.tail, (x, v) => x.tail = (float)v);
+            if (s.animal != Animal.bunny && s.animal != Animal.bear) Slide("尾巴蓬松度", 0.8, 3, x => x.fluff, (x, v) => x.fluff = (float)v);
+            Head("配饰"); Pick("佩戴", Skin.AccessoryLabels, x => (int)x.accessory, (x, i) => x.accessory = (Accessory)i);
+            if (s.accessory != Accessory.none) Tint("配饰颜色", x => x.accessoryColor, (x, v) => x.accessoryColor = v);
         }
-        Head("Sticker"); Tint("Edge colour", x => x.outline, (x, v) => x.outline = v); Slide("Edge width", 0, 2, x => x.outlineWidth, (x, v) => x.outlineWidth = (float)v);
-        Words("Says", x => x.word, (x, v) => x.word = v, 10); Tint("Hearts and stars", x => x.accent, (x, v) => x.accent = v);
+        Head("贴纸"); Tint("描边颜色", x => x.outline, (x, v) => x.outline = v); Slide("描边宽度", 0, 2, x => x.outlineWidth, (x, v) => x.outlineWidth = (float)v);
+        Words("台词", x => x.word, (x, v) => x.word = v, 10); Tint("爱心和星星", x => x.accent, (x, v) => x.accent = v);
     }
     static string Last(string v) { var e = System.Globalization.StringInfo.GetTextElementEnumerator(v); string l = ""; while (e.MoveNext()) { var t = e.GetTextElement(); l = l.EndsWith("\u200D") || t == "\uFE0F" || t == "\u200D" || t.StartsWith("\u200D") ? l + t : t; } return l; }
     void ChoosePicture()
     {
-        var d = new Microsoft.Win32.OpenFileDialog { Title = "Pick a picture. A PNG with a transparent background looks best.", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff" };
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "选择图片（带透明背景的 PNG 效果最好）", Filter = "图片|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff" };
         if (d.ShowDialog(this) != true) return;
         try { using (System.Drawing.Image.FromFile(d.FileName)) { } model.UsePicture(d.FileName); }
-        catch (Exception e) when (e is OutOfMemoryException || e is System.IO.IOException || e is UnauthorizedAccessException) { System.Windows.MessageBox.Show(this, "That picture can't be opened. Try a PNG or JPEG.", "Cat Cursor"); }
+        catch (Exception e) when (e is OutOfMemoryException || e is System.IO.IOException || e is UnauthorizedAccessException) { System.Windows.MessageBox.Show(this, "无法打开这张图片，请试试 PNG 或 JPEG 格式。", "猫猫光标"); }
     }
 
     void CursorForm()
@@ -258,16 +258,16 @@ sealed class Studio : Window
         var c = model.set; Slider vol = null; CheckBox dot = null;
         Slider Level(string t, double lo, double hi, Func<double> get, Action<double> put) { var b = new Slider { Minimum = lo, Maximum = hi, SmallChange = (hi - lo) / 50, LargeChange = (hi - lo) / 10 }; b.ValueChanged += (o, e) => { if (!filling) { put(b.Value); model.SaveSoon(); } }; updates.Add(s => b.Value = get()); Row(t, b, 66); return b; }
         void Line() => side.Children.Add(new Border { Height = 1, Background = B("DEDEDC"), Margin = new Thickness(0, 4, 0, 12) });
-        Level("Size", 36, 150, () => c.size, v => c.size = v); Level("Opacity", 0.3, 1, () => c.opacity, v => c.opacity = v); Line();
-        Check("Hide the normal arrow", () => c.hidePointer, v => { c.hidePointer = v; dot.IsEnabled = v; model.SaveSoon(); });
-        dot = Check("Show a dot where you click", () => c.showDot, v => { c.showDot = v; model.SaveSoon(); }); dot.IsEnabled = c.hidePointer;
-        Check("Step aside while I type", () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); }); Check("Nap when I'm away", () => c.naps, v => { c.naps = v; model.SaveSoon(); }); Line();
-        Check("Sound effects", () => c.sounds, v => { c.sounds = v; vol.IsEnabled = v; model.SaveSoon(); model.Sound(Act.meow); });
-        vol = Level("Volume", 0.05, 1, () => c.soundVolume, v => { c.soundVolume = v; model.Sound(Act.meow); }); vol.IsEnabled = c.sounds; Line();
-        Check("Open when I sign in", () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, "Windows didn't allow that: " + e.Message, "Cat Cursor"); } Fill(); }); Line();
-        Head("What it reacts to");
-        Note("Click: taps with a paw\nDrag: pulls with both paws\nScroll: rolls up\nVolume keys: talks\nGentle shake: purrs\nHard shake: gets dizzy\nAn app opening: waits with you\nLeft alone: sits, then sleeps");
-        Note("Ctrl + Alt + Shift + C turns the cat on or off from anywhere.");
+        Level("大小", 36, 150, () => c.size, v => c.size = v); Level("不透明度", 0.3, 1, () => c.opacity, v => c.opacity = v); Line();
+        Check("隐藏系统鼠标箭头", () => c.hidePointer, v => { c.hidePointer = v; dot.IsEnabled = v; model.SaveSoon(); });
+        dot = Check("点击时显示小圆点", () => c.showDot, v => { c.showDot = v; model.SaveSoon(); }); dot.IsEnabled = c.hidePointer;
+        Check("打字时让到一边", () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); }); Check("离开时打盹", () => c.naps, v => { c.naps = v; model.SaveSoon(); }); Line();
+        Check("音效", () => c.sounds, v => { c.sounds = v; vol.IsEnabled = v; model.SaveSoon(); model.Sound(Act.meow); });
+        vol = Level("音量", 0.05, 1, () => c.soundVolume, v => { c.soundVolume = v; model.Sound(Act.meow); }); vol.IsEnabled = c.sounds; Line();
+        Check("开机自动启动", () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, "Windows 不允许此操作：" + e.Message, "猫猫光标"); } Fill(); }); Line();
+        Head("它会回应什么");
+        Note("单击：用小爪子拍拍\n拖拽：两只爪子一起拉\n滚动：翻个跟头\n音量键：说句话\n轻轻晃动鼠标：呼噜呼噜\n快速晃动鼠标：转晕摔倒\n打开新程序：陪你一起等\n一直不动：先坐下，再睡觉");
+        Note("在任何地方按 Ctrl + Alt + Shift + C 都可以开启 / 关闭猫猫。");
     }
 
     /// For the tests: a picture of the window's contents.

@@ -12,7 +12,7 @@ enum Accessory { none, collar, bow, santa }
 /// Everything that makes one character look different from another. Colours are "RRGGBB".
 sealed class Style
 {
-    public string id = Guid.NewGuid().ToString().ToUpperInvariant(), name = "Midnight";
+    public string id = Guid.NewGuid().ToString().ToUpperInvariant(), name = "午夜";
     public Animal animal = Animal.cat;
     public Pattern pattern = Pattern.solid;
     public string fur = "050505", fur2 = "2A2A2A", eye = "E5B437", pupil = "050505";
@@ -25,26 +25,26 @@ sealed class Style
     public Accessory accessory = Accessory.none;
     public string accessoryColor = "D8392F";
     public float chub = 1, head = 1, ears = 1, tail = 1, fluff = 1;
-    public string word = "MEOW!", emoji = "\U0001F438", imageFile = null;
+    public string word = "喵！", emoji = "\U0001F438", imageFile = null;
 
-    public static readonly string[] AnimalLabels = { "Cat", "Fox", "Bunny", "Bear", "Dog", "Picture / emoji" };
-    public static readonly string[] PatternLabels = { "Solid", "Tabby stripes", "Tuxedo", "Patches", "Dark points", "Spots" };
-    public static readonly string[] AccessoryLabels = { "None", "Collar and bell", "Bow", "Santa hat" };
-    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!" }[(int)a];
+    public static readonly string[] AnimalLabels = { "猫", "狐狸", "兔子", "小熊", "小狗", "图片 / Emoji" };
+    public static readonly string[] PatternLabels = { "纯色", "虎斑纹", "燕尾服", "花斑", "重点色", "斑点" };
+    public static readonly string[] AccessoryLabels = { "无", "项圈和铃铛", "蝴蝶结", "圣诞帽" };
+    public static string Word(Animal a) => new[] { "喵！", "嗷！", "吱吱！", "吼！", "汪汪！", "嘿！" }[(int)a];
 
     public static readonly Style[] Builtins = {
         new Style { id = "midnight" },
-        new Style { id = "marmalade", name = "Marmalade", pattern = Pattern.tabby, fur = "F08C2E", fur2 = "B9531A", eye = "FFFFFF", pupil = "1A1210", pupilSize = 0.84f, inner = "F6B07A" },
-        new Style { id = "tuxedo", name = "Tuxedo", pattern = Pattern.tuxedo, fur = "17181C", fur2 = "FBFAF6", eye = "8CCB5E", pupil = "0B0B0B", pupilSize = 0.7f, outline = "D9DCE3", inner = "E9A7A7", nose = true, accessory = Accessory.bow },
-        new Style { id = "calico", name = "Calico", pattern = Pattern.patches, fur = "FBF5EA", fur2 = "E58A3A", eye = "5B9E6B", pupil = "171310", pupilSize = 0.74f, outline = "C9BBA6", inner = "F2B6AC", nose = true },
-        new Style { id = "siamese", name = "Siamese", pattern = Pattern.points, fur = "EFE2CC", fur2 = "4A382F", eye = "6FB6E8", pupil = "14202B", pupilSize = 0.62f, inner = "6B5145" },
-        new Style { id = "smoke", name = "Smoke", pattern = Pattern.tabby, fur = "8E97A3", fur2 = "59626F", eye = "F2D24B", pupil = "15181C", pupilSize = 0.66f, inner = "C8A3A6", nose = true, accessory = Accessory.collar, chub = 1.1f },
-        new Style { id = "fox", name = "Fox", animal = Animal.fox, pattern = Pattern.tuxedo, fur = "E2642B", fur2 = "FFF6EA", eye = "2A1712", pupil = "1A0E0A", pupilSize = 0.9f, eyeSize = 0.85f, inner = "3A2019", nose = true, ears = 1.05f, tail = 1.05f, fluff = 2.6f, word = "YIP!" },
-        new Style { id = "bunny", name = "Bunny", animal = Animal.bunny, fur = "FFF9F3", fur2 = "F3DCD3", eye = "3A2B2B", pupil = "241919", pupilSize = 0.9f, outline = "D9C6BF", inner = "F6B8BE", nose = true, accent = "F08CA0", word = "SQUEAK!" },
-        new Style { id = "bear", name = "Bear", animal = Animal.bear, fur = "8A5A3A", fur2 = "D9B48C", eye = "20130C", pupil = "160C07", pupilSize = 0.9f, eyeSize = 0.8f, inner = "D9B48C", nose = true, chub = 1.18f, word = "ROAR!" },
-        new Style { id = "puppy", name = "Puppy", animal = Animal.dog, pattern = Pattern.patches, fur = "FFF4E2", fur2 = "A86A3D", eye = "2A1B12", pupil = "1B110B", pupilSize = 0.9f, outline = "CDB79C", inner = "A86A3D", nose = true, accessory = Accessory.collar, accessoryColor = "3E8EDE", word = "WOOF!" },
-        new Style { id = "santa", name = "Santa Paws", accessory = Accessory.santa },
-        new Style { id = "frog", name = "Emoji", animal = Animal.picture, word = "RIBBIT!" },
+        new Style { id = "marmalade", name = "橘子酱", pattern = Pattern.tabby, fur = "F08C2E", fur2 = "B9531A", eye = "FFFFFF", pupil = "1A1210", pupilSize = 0.84f, inner = "F6B07A" },
+        new Style { id = "tuxedo", name = "燕尾服", pattern = Pattern.tuxedo, fur = "17181C", fur2 = "FBFAF6", eye = "8CCB5E", pupil = "0B0B0B", pupilSize = 0.7f, outline = "D9DCE3", inner = "E9A7A7", nose = true, accessory = Accessory.bow },
+        new Style { id = "calico", name = "三花", pattern = Pattern.patches, fur = "FBF5EA", fur2 = "E58A3A", eye = "5B9E6B", pupil = "171310", pupilSize = 0.74f, outline = "C9BBA6", inner = "F2B6AC", nose = true },
+        new Style { id = "siamese", name = "暹罗", pattern = Pattern.points, fur = "EFE2CC", fur2 = "4A382F", eye = "6FB6E8", pupil = "14202B", pupilSize = 0.62f, inner = "6B5145" },
+        new Style { id = "smoke", name = "烟灰", pattern = Pattern.tabby, fur = "8E97A3", fur2 = "59626F", eye = "F2D24B", pupil = "15181C", pupilSize = 0.66f, inner = "C8A3A6", nose = true, accessory = Accessory.collar, chub = 1.1f },
+        new Style { id = "fox", name = "狐狸", animal = Animal.fox, pattern = Pattern.tuxedo, fur = "E2642B", fur2 = "FFF6EA", eye = "2A1712", pupil = "1A0E0A", pupilSize = 0.9f, eyeSize = 0.85f, inner = "3A2019", nose = true, ears = 1.05f, tail = 1.05f, fluff = 2.6f, word = "嗷！" },
+        new Style { id = "bunny", name = "兔子", animal = Animal.bunny, fur = "FFF9F3", fur2 = "F3DCD3", eye = "3A2B2B", pupil = "241919", pupilSize = 0.9f, outline = "D9C6BF", inner = "F6B8BE", nose = true, accent = "F08CA0", word = "吱吱！" },
+        new Style { id = "bear", name = "小熊", animal = Animal.bear, fur = "8A5A3A", fur2 = "D9B48C", eye = "20130C", pupil = "160C07", pupilSize = 0.9f, eyeSize = 0.8f, inner = "D9B48C", nose = true, chub = 1.18f, word = "吼！" },
+        new Style { id = "puppy", name = "小狗", animal = Animal.dog, pattern = Pattern.patches, fur = "FFF4E2", fur2 = "A86A3D", eye = "2A1B12", pupil = "1B110B", pupilSize = 0.9f, outline = "CDB79C", inner = "A86A3D", nose = true, accessory = Accessory.collar, accessoryColor = "3E8EDE", word = "汪汪！" },
+        new Style { id = "santa", name = "圣诞猫", accessory = Accessory.santa },
+        new Style { id = "frog", name = "表情符号", animal = Animal.picture, word = "呱！" },
     };
     public bool IsBuiltin => Builtins.Any(b => b.id == id);
     public Style Copy() => (Style)MemberwiseClone();
@@ -82,7 +82,7 @@ sealed class Style
     static T Pick<T>(params T[] l) => l[R.Next(l.Length)];
     public static Style Surprise()
     {
-        var s = new Style { name = Pick("Biscuit", "Pixel", "Mochi", "Noodle", "Waffles", "Pickle", "Comet", "Olive", "Tofu", "Ziggy"), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog) };
+        var s = new Style { name = Pick("小饼干", "像素", "麻薯", "面条", "华夫", "泡菜", "彗星", "橄榄", "豆腐", "之之"), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog) };
         s.word = Word(s.animal); s.pattern = (Pattern)R.Next(6);
         double h = In(0, 1); bool dark = R.Next(2) == 0;
         s.fur = Hsb(h, In(0.15, 0.7), dark ? In(0.1, 0.35) : In(0.75, 1));

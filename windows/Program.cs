@@ -75,7 +75,7 @@ static class Program
     {
         try { File.AppendAllText(Path.Combine(Store.Folder, "errors.txt"), DateTime.Now + " " + e + "\n\n"); } catch (IOException) { }
         if (Interlocked.Exchange(ref told, 1) == 0 && Environment.GetEnvironmentVariable("CATCURSOR_DIR") == null)
-            MessageBox.Show("Cat Cursor had to stop: " + e.Message + "\n\nThe details are in " + Path.Combine(Store.Folder, "errors.txt"), "Cat Cursor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show("猫猫光标不得不停止运行：" + e.Message + "\n\n详细信息见 " + Path.Combine(Store.Folder, "errors.txt"), "猫猫光标", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 }
 
@@ -88,7 +88,7 @@ sealed class Tray : NativeWindow, IDisposable
     {
         model = m; overlay = o; app = a; CreateHandle(new CreateParams());
         Native.RegisterHotKey(Handle, 1, 0x4000 | 1 | 2 | 4, 'C');       // Ctrl + Alt + Shift + C
-        icon = new NotifyIcon { Text = "Cat Cursor", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28) } };
+        icon = new NotifyIcon { Text = "猫猫光标", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28), Font = new Font("Microsoft YaHei UI", 9f) } };
         icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
         icon.ContextMenuStrip.Opening += (s, e) => { Fill(icon.ContextMenuStrip.Items); e.Cancel = false; };
         Fill(icon.ContextMenuStrip.Items); Draw(); icon.Visible = true; model.Changed += Draw;
@@ -105,13 +105,13 @@ sealed class Tray : NativeWindow, IDisposable
     {
         void Add(string t, Action a, bool on = false, string keys = null, bool ok = true) => l.Add(new ToolStripMenuItem(t, null, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok });
         l.Clear();
-        Add(model.set.enabled ? "Turn off" : "Turn on", () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C"); l.Add(new ToolStripSeparator());
-        var styles = new ToolStripMenuItem("Style"); ((ToolStripDropDownMenu)styles.DropDown).ImageScalingSize = new Size(28, 28);
+        Add(model.set.enabled ? "关闭猫猫" : "开启猫猫", () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C"); l.Add(new ToolStripSeparator());
+        var styles = new ToolStripMenuItem("样式"); ((ToolStripDropDownMenu)styles.DropDown).ImageScalingSize = new Size(28, 28);
         foreach (var s in model.All) { string id = s.id; styles.DropDownItems.Add(new ToolStripMenuItem(s.name, Studio.ThumbPicture(s, 56), (o, e) => model.Select(id)) { Checked = id == model.Current.id }); }
         l.Add(styles);
-        Add(overlay.HasYarn ? "Put the yarn away" : "Throw a ball of yarn", overlay.ToggleYarn, ok: model.set.enabled);
-        Add("Sound effects", () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds); l.Add(new ToolStripSeparator());
-        Add("Customize…", OpenStudio); Add("Quit Cat Cursor", app.Shutdown);
+        Add(overlay.HasYarn ? "收起毛线球" : "扔一个毛线球", overlay.ToggleYarn, ok: model.set.enabled);
+        Add("音效", () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds); l.Add(new ToolStripSeparator());
+        Add("自定义…", OpenStudio); Add("退出猫猫光标", app.Shutdown);
     }
     public void OpenStudio()
     {
