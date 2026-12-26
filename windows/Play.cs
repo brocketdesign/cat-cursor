@@ -123,11 +123,11 @@ sealed class PlaySlider : Slider
     readonly Model model; readonly string bit; double grab, push; DateTime from; bool live;
     public PlaySlider(Model m, string b, double lo, double hi)
     {
-        model = m; bit = b; Minimum = lo; Maximum = hi; SmallChange = (hi - lo) / 50; LargeChange = (hi - lo) / 10; Height = 40; Template = null; Focusable = true; FocusVisualStyle = Play.Get("focus"); Cursor = System.Windows.Input.Cursors.Hand;
+        model = m; bit = b; Minimum = lo; Maximum = hi; SmallChange = (hi - lo) / 50; LargeChange = (hi - lo) / 10; Height = 40; Template = null; Focusable = true; FocusVisualStyle = Toy.Get("focus"); Cursor = System.Windows.Input.Cursors.Hand;
         Unloaded += (o, e) => Stop();
     }
     double F => Math.Max(0, Math.Min(1, (Value - Minimum) / (Maximum - Minimum)));
-    double R => Play.Yarn(model) ? 18 : 20;
+    double R => Toy.Yarn(model) ? 18 : 20;
     double Run => Math.Max(1, ActualWidth - 2 * R);
     void Put(double x) => Value = Minimum + Math.Max(0, Math.Min(1, (x - grab - R) / Run)) * (Maximum - Minimum);
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { Focus(); CaptureMouse(); double x = e.GetPosition(this).X; grab = x - (R + F * Run); if (Math.Abs(grab) > R) grab = 0; Put(x); e.Handled = true; }
@@ -135,7 +135,7 @@ sealed class PlaySlider : Slider
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { ReleaseMouseCapture(); e.Handled = true; }
     protected override void OnValueChanged(double old, double now)
     {
-        base.OnValueChanged(old, now); InvalidateVisual(); if (model == null || !IsLoaded || !Play.Moves || !Play.Yarn(model)) return;
+        base.OnValueChanged(old, now); InvalidateVisual(); if (model == null || !IsLoaded || !Toy.Moves || !Toy.Yarn(model)) return;
         push = Math.Max(-1, Math.Min(1, Wave(false) + (now - old) / (Maximum - Minimum) * 5)); from = DateTime.UtcNow; if (!live) { live = true; CompositionTarget.Rendering += Tick; }
     }
     double Wave(bool swing) { if (!live) return 0; double t = (DateTime.UtcNow - from).TotalSeconds; return push * Math.Exp(-t * 3.6) * (swing ? Math.Cos(t * 26) : 1); }
@@ -145,20 +145,20 @@ sealed class PlaySlider : Slider
     {
         double w = ActualWidth, h = ActualHeight, f = F, x = R + f * Run, y = h / 2; g.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h)); if (w < 60) return;
         if (!IsEnabled) g.PushOpacity(0.45);
-        if (Play.Yarn(model))
+        if (Toy.Yarn(model))
         {
             y += 7; int n = Math.Max(1, (int)Math.Round(x / 20)); double s = (x - 4) / n, a = (4.5 + Wave(true) * 12) * (1 + (1 - f) * 0.5);
-            var rest = new Pen(Play.B("D9C6B1"), 3) { DashStyle = new DashStyle(new[] { 0, 3.0 }, 0), DashCap = PenLineCap.Round }; g.DrawLine(rest, new Point(x, y), new Point(w - 4, y));
-            var p = Play.Shape(new Point(4, y), false, c => { for (int i = 0; i < n; i++) c.QuadraticBezierTo(new Point(4 + s * (i + 0.5), y + (i % 2 == 0 ? a : -a)), new Point(4 + s * (i + 1), y), true, true); });
-            g.DrawGeometry(null, Play.Line(Play.B("C23A54"), 5.5), p); g.DrawGeometry(null, new Pen(Play.B("FFFFFF", 0.4), 1.8) { DashStyle = new DashStyle(new[] { 1.7, 3.3 }, 0), DashCap = PenLineCap.Flat }, p);
-            g.DrawEllipse(Play.B("8B6A4A"), null, new Point(4.5, y), 4.5, 4.5); Play.Ball(g, x, h / 2, R - 1, "C23A54", x / R * 57);
+            var rest = new Pen(Toy.B("D9C6B1"), 3) { DashStyle = new DashStyle(new[] { 0, 3.0 }, 0), DashCap = PenLineCap.Round }; g.DrawLine(rest, new Point(x, y), new Point(w - 4, y));
+            var p = Toy.Shape(new Point(4, y), false, c => { for (int i = 0; i < n; i++) c.QuadraticBezierTo(new Point(4 + s * (i + 0.5), y + (i % 2 == 0 ? a : -a)), new Point(4 + s * (i + 1), y), true, true); });
+            g.DrawGeometry(null, Toy.Line(Toy.B("C23A54"), 5.5), p); g.DrawGeometry(null, new Pen(Toy.B("FFFFFF", 0.4), 1.8) { DashStyle = new DashStyle(new[] { 1.7, 3.3 }, 0), DashCap = PenLineCap.Flat }, p);
+            g.DrawEllipse(Toy.B("8B6A4A"), null, new Point(4.5, y), 4.5, 4.5); Toy.Ball(g, x, h / 2, R - 1, "C23A54", x / R * 57);
         }
         else
         {
-            Geometry Wedge(double to) { double t = 1.5 + 5.5 * to / w; return Play.Shape(new Point(0, y - 1.5), true, c => { c.LineTo(new Point(to, y - t), true, true); c.LineTo(new Point(to, y + t), true, true); c.LineTo(new Point(0, y + 1.5), true, true); }); }
-            g.DrawGeometry(Play.B("E2E0DB"), null, Wedge(w)); g.DrawGeometry(Play.B("E5B437"), null, Wedge(x));
-            for (int i = 3; i > 0; i--) g.DrawEllipse(Play.B("000000", 0.07), null, new Point(x, y + 1), R - 1 + i * 0.8, R - 1 + i * 0.8);
-            g.DrawEllipse(Brushes.White, null, new Point(x, y), R - 0.5, R - 0.5); g.PushTransform(new TranslateTransform(x - 17, y - 17)); Play.Bit(g, bit, 34, f, model.Current); g.Pop();
+            Geometry Wedge(double to) { double t = 1.5 + 5.5 * to / w; return Toy.Shape(new Point(0, y - 1.5), true, c => { c.LineTo(new Point(to, y - t), true, true); c.LineTo(new Point(to, y + t), true, true); c.LineTo(new Point(0, y + 1.5), true, true); }); }
+            g.DrawGeometry(Toy.B("E2E0DB"), null, Wedge(w)); g.DrawGeometry(Toy.B("E5B437"), null, Wedge(x));
+            for (int i = 3; i > 0; i--) g.DrawEllipse(Toy.B("000000", 0.07), null, new Point(x, y + 1), R - 1 + i * 0.8, R - 1 + i * 0.8);
+            g.DrawEllipse(Brushes.White, null, new Point(x, y), R - 0.5, R - 0.5); g.PushTransform(new TranslateTransform(x - 17, y - 17)); Toy.Bit(g, bit, 34, f, model.Current); g.Pop();
         }
         if (!IsEnabled) g.Pop();
     }
@@ -171,12 +171,12 @@ sealed class PlaySwitch : CheckBox
     readonly Pic knob; public readonly TextBlock Words;
     public PlaySwitch(Model m, string text, bool plain = false)
     {
-        Style = Play.Get("switch"); Words = Play.Name(text); Words.VerticalAlignment = VerticalAlignment.Center; HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        Style = Toy.Get("switch"); Words = Toy.Name(text); Words.VerticalAlignment = VerticalAlignment.Center; HorizontalContentAlignment = HorizontalAlignment.Stretch;
         knob = new Pic(54, 30, (g, z) =>
         {
             double at = (double)GetValue(AtProperty); bool on = IsChecked == true;
-            if (Play.Yarn(m)) { g.DrawRoundedRectangle(Play.B(on ? "C23A54" : "D9C6B1"), null, new Rect(3, 13, 48, 4), 2, 2); Play.Ball(g, 13.5 + 27 * at, 15, 12.5, on ? "C23A54" : "B9A58F", 250 * at); }
-            else { g.DrawRoundedRectangle(Play.B(on ? "E5B437" : "D2CFC8"), null, new Rect(2, 2, 50, 26), 13, 13); Play.Face(g, 14 + 26 * at, 16.4, 0.68, m.Current); }
+            if (Toy.Yarn(m)) { g.DrawRoundedRectangle(Toy.B(on ? "C23A54" : "D9C6B1"), null, new Rect(3, 13, 48, 4), 2, 2); Toy.Ball(g, 13.5 + 27 * at, 15, 12.5, on ? "C23A54" : "B9A58F", 250 * at); }
+            else { g.DrawRoundedRectangle(Toy.B(on ? "E5B437" : "D2CFC8"), null, new Rect(2, 2, 50, 26), 13, 13); Toy.Face(g, 14 + 26 * at, 16.4, 0.68, m.Current); }
         }) { VerticalAlignment = VerticalAlignment.Center };
         var d = new DockPanel(); DockPanel.SetDock(knob, Dock.Right); if (plain) Words.Margin = new Thickness(0, 0, 9, 0); else Words.Margin = new Thickness(0, 0, 8, 0); d.Children.Add(knob); d.Children.Add(Words); Content = d; AutomationProperties.SetName(this, text);
     }
@@ -184,7 +184,7 @@ sealed class PlaySwitch : CheckBox
     void Go()
     {
         double to = IsChecked == true ? 1 : 0; if (knob == null) return;
-        if (IsLoaded && Play.Moves) BeginAnimation(AtProperty, new DoubleAnimation(to, TimeSpan.FromSeconds(0.32)) { EasingFunction = new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut } });
+        if (IsLoaded && Toy.Moves) BeginAnimation(AtProperty, new DoubleAnimation(to, TimeSpan.FromSeconds(0.32)) { EasingFunction = new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut } });
         else { BeginAnimation(AtProperty, null); SetValue(AtProperty, to); }
         knob.InvalidateVisual();
     }

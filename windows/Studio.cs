@@ -63,10 +63,10 @@ sealed class Studio : Window
         var pair = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2) };
         foreach (var k in new[] { "yarn", "parts" })
         {
-            var b = Bare(new Border { Width = 36, Height = 28, CornerRadius = new CornerRadius(14), Child = k == "yarn" ? new Pic(22, 22, (g, z) => Play.Ball(g, 11, 11, 10, "C23A54", 0)) : new Pic(24, 24, (g, z) => Play.Bit(g, "ears", 24, 0.8, model.Current)) }, () => { model.set.look = k; model.SaveSoon(); form = ""; Refresh(); });
+            var b = Bare(new Border { Width = 36, Height = 28, CornerRadius = new CornerRadius(14), Child = k == "yarn" ? new Pic(22, 22, (g, z) => Toy.Ball(g, 11, 11, 10, "C23A54", 0)) : new Pic(24, 24, (g, z) => Toy.Bit(g, "ears", 24, 0.8, model.Current)) }, () => { model.set.look = k; model.SaveSoon(); form = ""; Refresh(); });
             b.Tag = k; looks.Add(b); pair.Children.Add(b); words.Add(() => b.ToolTip = L("look.title") + ": " + L("look." + k));
         }
-        var both = new Border { CornerRadius = new CornerRadius(16), Background = Play.B("000000", 0.08), Child = pair, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) }; DockPanel.SetDock(both, Dock.Right); head.Children.Add(both); head.Children.Add(badge);
+        var both = new Border { CornerRadius = new CornerRadius(16), Background = Toy.B("000000", 0.08), Child = pair, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) }; DockPanel.SetDock(both, Dock.Right); head.Children.Add(both); head.Children.Add(badge);
         head.Children.Add(new TextBlock { Text = "Cat Cursor", FontSize = 17, FontWeight = FontWeights.Bold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
 
         // The big preview
@@ -87,7 +87,7 @@ sealed class Studio : Window
         var row = new UniformGrid { Rows = 1, Margin = new Thickness(-3, 0, -3, 8) };
         for (int i = 0; i < tabs.Length; i++)
         {
-            int n = i; tabs[i] = Bare(new Border { Height = 44, CornerRadius = new CornerRadius(14), Child = new Pic(34, 34, (g, z) => Play.Bit(g, Names[n, 1], 34, 0.62, model.Current)) }, () => Tab(n)); tabs[i].Margin = new Thickness(3, 0, 3, 0); row.Children.Add(tabs[i]); words.Add(() => tabs[n].ToolTip = L(Names[n, 0]));
+            int n = i; tabs[i] = Bare(new Border { Height = 44, CornerRadius = new CornerRadius(14), Child = new Pic(34, 34, (g, z) => Toy.Bit(g, Names[n, 1], 34, 0.62, model.Current)) }, () => Tab(n)); tabs[i].Margin = new Thickness(3, 0, 3, 0); row.Children.Add(tabs[i]); words.Add(() => tabs[n].ToolTip = L(Names[n, 0]));
         }
         panel.Content = side; card = new Border { CornerRadius = new CornerRadius(16), Child = panel, Padding = new Thickness(0, 4, 2, 4) };
         var right = new DockPanel { Width = 340, Margin = new Thickness(18, 0, 0, 0) }; DockPanel.SetDock(row, Dock.Top); right.Children.Add(row); right.Children.Add(card);
@@ -117,11 +117,11 @@ sealed class Studio : Window
         foreach (var w in words) w();
         globe.Content = Hello(L("word.meow"), Lang.Now.name); AutomationProperties.SetName(globe, L("language.title") + ": " + Lang.Now.name); listed = form = ""; Refresh();
     }
-    static Button Bare(object content, Action a) { var b = new Button { Style = Play.Get("bare"), Content = content }; b.Click += (o, e) => a(); return b; }
+    static Button Bare(object content, Action a) { var b = new Button { Style = Toy.Get("bare"), Content = content }; b.Click += (o, e) => a(); return b; }
     static Grid Say(string word, double size, double h, string fill, string ink)
     {
-        var g = new Grid { Height = h }; g.Children.Add(new Pic(0, 0, (d, z) => Play.Bubble(d, z, Play.B(fill))));
-        g.Children.Add(new Viewbox { StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(10, 0, 10, 7), Child = new TextBlock { Text = word, FontSize = size, FontWeight = FontWeights.Black, Foreground = Play.B(ink) } }); return g;
+        var g = new Grid { Height = h }; g.Children.Add(new Pic(0, 0, (d, z) => Toy.Bubble(d, z, Toy.B(fill))));
+        g.Children.Add(new Viewbox { StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(10, 0, 10, 7), Child = new TextBlock { Text = word, FontSize = size, FontWeight = FontWeights.Black, Foreground = Toy.B(ink) } }); return g;
     }
     /// The cat says hello in the language it speaks. People who can't read the current one still find it by its name.
     static StackPanel Hello(string word, string name)
@@ -136,17 +136,17 @@ sealed class Studio : Window
         void Card(string id, global::Language l, string name)
         {
             bool on = id == "" ? Lang.All.All(x => x.id != model.set.language) : id == model.set.language; string word = l.texts.TryGetValue("word.meow", out var w) ? w : Lang.English.texts["word.meow"];
-            var p = new StackPanel(); p.Children.Add(Say(word, 17, 46, on ? Play.Accent(model) : "FFFFFF", on ? Play.Ink(model) : "111111"));
-            var line = new DockPanel { Margin = new Thickness(0, 3, 0, 0) }; line.Children.Add(new Pic(22, 22, (g, z) => Play.Face(g, 11, 12.8, 0.5, model.Current)) { Margin = new Thickness(0, 0, 5, 0) });
+            var p = new StackPanel(); p.Children.Add(Say(word, 17, 46, on ? Toy.Accent(model) : "FFFFFF", on ? Toy.Ink(model) : "111111"));
+            var line = new DockPanel { Margin = new Thickness(0, 3, 0, 0) }; line.Children.Add(new Pic(22, 22, (g, z) => Toy.Face(g, 11, 12.8, 0.5, model.Current)) { Margin = new Thickness(0, 0, 5, 0) });
             line.Children.Add(new TextBlock { Text = name, FontSize = 12.5, FontWeight = on ? FontWeights.Bold : FontWeights.Medium, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }); p.Children.Add(line);
             var b = Bare(p, () => { talk.IsOpen = false; model.Speak(id); }); b.Tag = "language"; b.Margin = new Thickness(6, 0, 6, 12); AutomationProperties.SetName(b, name); if (on) AutomationProperties.SetItemStatus(b, L("state.on")); grid.Children.Add(b);
         }
         Card("", Lang.Match(System.Globalization.CultureInfo.CurrentUICulture.Name) ?? Lang.English, L("language.auto")); foreach (var l in Lang.All) Card(l.id, l, l.ToString());
         all.Children.Add(new ScrollViewer { Content = grid, MaxHeight = 330, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        void Act(string key, Action a) { var b = Bare(new Border { Height = 30, CornerRadius = new CornerRadius(9), Background = Play.B("000000", 0.06), Padding = new Thickness(11, 0, 11, 0), Child = new TextBlock { Text = L(key), FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center } }, () => { talk.IsOpen = false; Dispatcher.BeginInvoke(a); }); b.Margin = new Thickness(0, 0, 0, 6); all.Children.Add(b); }
+        void Act(string key, Action a) { var b = Bare(new Border { Height = 30, CornerRadius = new CornerRadius(9), Background = Toy.B("000000", 0.06), Padding = new Thickness(11, 0, 11, 0), Child = new TextBlock { Text = L(key), FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center } }, () => { talk.IsOpen = false; Dispatcher.BeginInvoke(a); }); b.Margin = new Thickness(0, 0, 0, 6); all.Children.Add(b); }
         Act("language.add", AddLanguage); Act("language.create", CreateLanguage); if (Lang.Now.file != null) Act("language.remove", () => Try(() => { Lang.Remove(Lang.Now); model.Speak(""); }));
-        var box = new Border { Width = 316, Background = Play.B(Play.Card(model)), CornerRadius = new CornerRadius(16), BorderBrush = Play.B("000000", 0.14), BorderThickness = new Thickness(1), Padding = new Thickness(16, 14, 16, 10), Margin = new Thickness(0, 6, 0, 0), Child = all };
-        System.Windows.Documents.TextElement.SetFontFamily(box, FontFamily); System.Windows.Documents.TextElement.SetForeground(box, Play.B("111111")); KeyboardNavigation.SetTabNavigation(box, KeyboardNavigationMode.Cycle);
+        var box = new Border { Width = 316, Background = Toy.B(Toy.Card(model)), CornerRadius = new CornerRadius(16), BorderBrush = Toy.B("000000", 0.14), BorderThickness = new Thickness(1), Padding = new Thickness(16, 14, 16, 10), Margin = new Thickness(0, 6, 0, 0), Child = all };
+        System.Windows.Documents.TextElement.SetFontFamily(box, FontFamily); System.Windows.Documents.TextElement.SetForeground(box, Toy.B("111111")); KeyboardNavigation.SetTabNavigation(box, KeyboardNavigationMode.Cycle);
         box.PreviewKeyDown += (o, e) => { if (e.Key == Key.Escape) { talk.IsOpen = false; globe.Focus(); e.Handled = true; } }; box.Loaded += (o, e) => box.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); return box;
     }
     void Globe() { if ((DateTime.UtcNow - hushed).TotalSeconds < 0.25) return; talk.Child = Languages(); talk.IsOpen = true; }
@@ -201,7 +201,7 @@ sealed class Studio : Window
     void Refresh()
     {
         var s = model.Current; power.IsChecked = model.set.enabled; power.Words.Text = L(model.set.enabled ? "state.on" : "state.off"); power.Redraw();
-        foreach (var b in looks) { bool on = (string)b.Tag == "yarn" == Play.Yarn(model); var f = (Border)b.Content; f.Background = on ? Brushes.White : Brushes.Transparent; f.Child.InvalidateVisual(); AutomationProperties.SetName(b, L("look.title") + ": " + L("look." + b.Tag)); AutomationProperties.SetItemStatus(b, on ? L("state.on") : ""); }
+        foreach (var b in looks) { bool on = (string)b.Tag == "yarn" == Toy.Yarn(model); var f = (Border)b.Content; f.Background = on ? Brushes.White : Brushes.Transparent; f.Child.InvalidateVisual(); AutomationProperties.SetName(b, L("look.title") + ": " + L("look." + b.Tag)); AutomationProperties.SetItemStatus(b, on ? L("state.on") : ""); }
         delete.Visibility = s.IsBuiltin ? Visibility.Collapsed : Visibility.Visible; bone.IsEnabled = s.animal != Animal.picture;
         if (shown != s.Key) { shown = s.Key; badge.Source = Source(Still.Badge(s, 72)); }
         var list = model.custom.AsEnumerable().Reverse().Concat(Skin.Builtins).ToList(); string now = s.id + string.Join("\n", list.Select(x => x.Key));
@@ -230,8 +230,8 @@ sealed class Studio : Window
     void Fill()
     {
         var s = model.Current;
-        bool pic = s.animal == Animal.picture; int open = pic && tab > 0 && tab < 4 ? 0 : tab; card.Background = Play.B(Play.Card(model));
-        for (int i = 0; i < tabs.Length; i++) { var b = (Border)tabs[i].Content; b.Background = Play.B(i == open ? Play.Accent(model) : Play.Card(model)); b.Child.InvalidateVisual(); tabs[i].Visibility = pic && i > 0 && i < 4 ? Visibility.Collapsed : Visibility.Visible; AutomationProperties.SetName(tabs[i], L(Names[i, 0])); AutomationProperties.SetItemStatus(tabs[i], i == open ? L("state.on") : ""); }
+        bool pic = s.animal == Animal.picture; int open = pic && tab > 0 && tab < 4 ? 0 : tab; card.Background = Toy.B(Toy.Card(model));
+        for (int i = 0; i < tabs.Length; i++) { var b = (Border)tabs[i].Content; b.Background = Toy.B(i == open ? Toy.Accent(model) : Toy.Card(model)); b.Child.InvalidateVisual(); tabs[i].Visibility = pic && i > 0 && i < 4 ? Visibility.Collapsed : Visibility.Visible; AutomationProperties.SetName(tabs[i], L(Names[i, 0])); AutomationProperties.SetItemStatus(tabs[i], i == open ? L("state.on") : ""); }
         string need = open == 5 ? "cursor " + model.set.look : $"{open} {model.set.look} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none}";
         if (need != form)
         {
@@ -245,10 +245,10 @@ sealed class Studio : Window
     void Head(string t) => side.Children.Add(new TextBlock { Text = t, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 10, 0, 6) });
     TextBlock Note(string t) { var n = new TextBlock { Text = t, FontSize = 12, Foreground = Soft, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -4, 0, 10), LineHeight = 18 }; side.Children.Add(n); return n; }
     static IEnumerable<FrameworkElement> Inside(DependencyObject o) { foreach (var c in LogicalTreeHelper.GetChildren(o).OfType<FrameworkElement>()) { yield return c; foreach (var d in Inside(c)) yield return d; } }
-    void Row(string t, FrameworkElement e) { var l = Play.Name(t); l.Margin = new Thickness(0, 0, 0, 4); AutomationProperties.SetName(e, t); side.Children.Add(l); e.Margin = new Thickness(0, 0, 0, 11); side.Children.Add(e); }
+    void Row(string t, FrameworkElement e) { var l = Toy.Name(t); l.Margin = new Thickness(0, 0, 0, 4); AutomationProperties.SetName(e, t); side.Children.Add(l); e.Margin = new Thickness(0, 0, 0, 11); side.Children.Add(e); }
     void Words(string t, Func<Style, string> get, Action<Style, string> put, int max = 40)
     {
-        var b = new TextBox { MaxLength = max, Height = 32, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(7, 0, 7, 0), BorderBrush = Play.B("000000", 0.2) }; b.Resources.Add(typeof(Border), new System.Windows.Style(typeof(Border)) { Setters = { new Setter(Border.CornerRadiusProperty, new CornerRadius(10)) } });
+        var b = new TextBox { MaxLength = max, Height = 32, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(7, 0, 7, 0), BorderBrush = Toy.B("000000", 0.2) }; b.Resources.Add(typeof(Border), new System.Windows.Style(typeof(Border)) { Setters = { new Setter(Border.CornerRadiusProperty, new CornerRadius(10)) } });
         b.TextChanged += (o, e) => { if (!filling) model.Edit(s => put(s, b.Text)); }; updates.Add(s => { if (b.Text != get(s)) b.Text = get(s); }); Row(t, b);
     }
     /// Choices as pictures of the character itself.
@@ -264,7 +264,7 @@ sealed class Studio : Window
         {
             for (int i = 0; i < tiles.Count; i++)
             {
-                bool on = get(s) == i; var x = tiles[i]; x.Item2.Background = Play.B(on ? Play.Accent(model) : Play.Yarn(model) ? "FFFFFF" : "EFEEEA"); x.Item3.Foreground = Play.B(on ? Play.Ink(model) : "111111"); x.Item3.FontWeight = on ? FontWeights.Bold : FontWeights.Normal; AutomationProperties.SetItemStatus(x.Item1, on ? L("state.on") : "");
+                bool on = get(s) == i; var x = tiles[i]; x.Item2.Background = Toy.B(on ? Toy.Accent(model) : Toy.Yarn(model) ? "FFFFFF" : "EFEEEA"); x.Item3.Foreground = Toy.B(on ? Toy.Ink(model) : "111111"); x.Item3.FontWeight = on ? FontWeights.Bold : FontWeights.Normal; AutomationProperties.SetItemStatus(x.Item1, on ? L("state.on") : "");
                 var c = s.Copy(); (picture ?? put)(c, i); c.id = c.name = ""; x.Item4.Source = Thumb(c);
             }
         });
@@ -281,12 +281,12 @@ sealed class Studio : Window
     void Tint(string t, Func<Style, string> get, Action<Style, string> put)
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal }; var dots = new List<Tuple<Button, Pic, string>>();
-        var ring = new Pic(27, 27, (g, z) => { for (int i = 0; i < 24; i++) { double a = i * Math.PI / 12, b = a + 0.3; g.DrawGeometry(Hue(i * 15), null, Play.Shape(new Point(13.5, 13.5), true, c => { c.LineTo(new Point(13.5 + 13.5 * Math.Sin(a), 13.5 - 13.5 * Math.Cos(a)), true, true); c.LineTo(new Point(13.5 + 13.5 * Math.Sin(b), 13.5 - 13.5 * Math.Cos(b)), true, true); })); } g.DrawEllipse(Play.B(get(model.Current)), new Pen(Brushes.White, 1.5), new Point(13.5, 13.5), 8.5, 8.5); });
+        var ring = new Pic(27, 27, (g, z) => { for (int i = 0; i < 24; i++) { double a = i * Math.PI / 12, b = a + 0.3; g.DrawGeometry(Hue(i * 15), null, Toy.Shape(new Point(13.5, 13.5), true, c => { c.LineTo(new Point(13.5 + 13.5 * Math.Sin(a), 13.5 - 13.5 * Math.Cos(a)), true, true); c.LineTo(new Point(13.5 + 13.5 * Math.Sin(b), 13.5 - 13.5 * Math.Cos(b)), true, true); })); } g.DrawEllipse(Toy.B(get(model.Current)), new Pen(Brushes.White, 1.5), new Point(13.5, 13.5), 8.5, 8.5); });
         var any = Bare(ring, () => { using (var d = new System.Windows.Forms.ColorDialog { FullOpen = true, Color = Skin.Rgb(get(model.Current)) }) if (d.ShowDialog(new Owner(this)) == System.Windows.Forms.DialogResult.OK) { string h = Skin.Hex(d.Color.R, d.Color.G, d.Color.B); model.Edit(s => put(s, h)); } });
         any.ToolTip = L("edit.anyColour"); AutomationProperties.SetName(any, t + ": " + L("edit.anyColour")); line.Children.Add(any);
         foreach (var h in Paints)
         {
-            var p = new Pic(27, 27, (g, z) => { var m = new Point(13.5, 13.5); if (Play.Yarn(model)) Play.Ball(g, 13.5, 13.5, 11, h, 0); else g.DrawEllipse(Play.B(h), new Pen(Play.B("000000", 0.18), 1), m, 11, 11); if (string.Equals(get(model.Current), h, StringComparison.OrdinalIgnoreCase)) g.DrawEllipse(null, new Pen(Play.B("111111"), 2), m, 12.5, 12.5); });
+            var p = new Pic(27, 27, (g, z) => { var m = new Point(13.5, 13.5); if (Toy.Yarn(model)) Toy.Ball(g, 13.5, 13.5, 11, h, 0); else g.DrawEllipse(Toy.B(h), new Pen(Toy.B("000000", 0.18), 1), m, 11, 11); if (string.Equals(get(model.Current), h, StringComparison.OrdinalIgnoreCase)) g.DrawEllipse(null, new Pen(Toy.B("111111"), 2), m, 12.5, 12.5); });
             var b = Bare(p, () => model.Edit(s => put(s, h))); b.Tag = "tile"; b.Margin = new Thickness(2.5, 0, 0, 0); AutomationProperties.SetName(b, t + " #" + h); line.Children.Add(b); dots.Add(Tuple.Create(b, p, h));
         }
         updates.Add(s => { ring.InvalidateVisual(); foreach (var d in dots) { d.Item2.InvalidateVisual(); AutomationProperties.SetItemStatus(d.Item1, string.Equals(get(s), d.Item3, StringComparison.OrdinalIgnoreCase) ? L("state.on") : ""); } }); Row(t, line);
