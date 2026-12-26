@@ -57,7 +57,7 @@ static class SelfTest
         foreach (var toy in Toys.Real)
         {
             f = Left(toy); Go(18, f, (t, i) => At(500, 500)); Check("plays with " + toy, f.anim.act == Act.play && f.anim.toy == toy && f.anim.toyShow > 0.95f);
-            float jump = 0, body = 0; var was = toy.At(0).p; for (int i = 1; i < 3000; i++) { var p = toy.At(i / 120f).p; jump = Math.Max(jump, (p - was).Length); was = p; }
+            float jump = 0, body = 0; var old = toy.At(0).p; for (int i = 1; i < 3000; i++) { var here = toy.At(i / 120f).p; jump = Math.Max(jump, (here - old).Length); old = here; }
             var a = new Animator { toys = toy }; a.play(Act.play); for (int i = 0; i < 1500; i++) { a.step(1 / 60f); body = new[] { body, a.pose.head.Length, a.pose.fl.Length, a.pose.hl.Length }.Max(); }
             Check(toy + " moves smoothly", jump < 5 && body < 95, jump + " " + body);
             Go(0.1, f, (t, i) => At(560, 500)); Check("drops the " + toy + " when the mouse moves", f.anim.act != Act.play); Go(0.4, f, (t, i) => At(560, 500)); Check("and it is gone", f.anim.toyShow < 0.02f);
