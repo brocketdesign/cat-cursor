@@ -56,6 +56,13 @@ static class Native
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] public static extern int GetWindowLong(IntPtr h, int index);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT rect);
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, int flags);
+    [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(int flags, bool inherit, uint access);
+    [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr d);
+    [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+    [DllImport("advapi32.dll")] public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll")] public static extern bool GetTokenInformation(IntPtr token, int what, out int value, int size, out int used);
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT p, int flags);
     [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO i);
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr h, int id, int mods, int key);
@@ -68,6 +75,31 @@ static class Native
     [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
 
     public static double Scale(POINT p) => GetDpiForMonitor(MonitorFromPoint(p, 2), 0, out var x, out _) == 0 && x > 0 ? x / 96.0 : 1;
+}
+
+/// How much of the mouse Windows lets us hear right now.
+enum Hearing { all, administrator, elsewhere }     // elsewhere: the permission, lock or sign-in screen
+static class Reach
+{
+    static readonly bool weAreAdministrator = Administrator(Native.GetCurrentProcess()); static uint lastPid; static bool lastAnswer;
+    public static Hearing Now()
+    {
+        var d = Native.OpenInputDesktop(0, false, 1); if (d == IntPtr.Zero) return Hearing.elsewhere; Native.CloseDesktop(d);
+        if (weAreAdministrator) return Hearing.all;
+        Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out uint pid); if (pid == 0) return Hearing.all;
+        if (pid != lastPid)
+        {
+            var p = Native.OpenProcess(0x1000, false, pid); lastAnswer = p == IntPtr.Zero || Administrator(p); lastPid = pid;
+            if (p != IntPtr.Zero) Native.CloseHandle(p);
+        }
+        return lastAnswer ? Hearing.administrator : Hearing.all;
+    }
+    /// Being refused an answer also means the program stands above us.
+    static bool Administrator(IntPtr process)
+    {
+        if (!Native.OpenProcessToken(process, 8, out var t)) return true;
+        try { return !Native.GetTokenInformation(t, 20, out int on, 4, out _) || on != 0; } finally { Native.CloseHandle(t); }
+    }
 }
 
 /// Swaps Windows' arrow for a dot (or for nothing). Text, hand and resize pointers carry meaning, so those stay as they are.

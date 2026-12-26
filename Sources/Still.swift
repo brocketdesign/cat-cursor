@@ -28,13 +28,26 @@ enum Still {
         return image(s, act: .sit, heading: -1.75, scale: px / side, crop: CGRect(x: 120 - side / 2, y: 58 + 34, width: side, height: side), shadow: 0) { $0.headPitch = 0.3; $0.headRoll = 0.1; $0.eyeOpen = 1; $0.earBack = 0 }
     }
 
-    static func appIcon(_ s: Style, px: Int) -> CGImage? {
+    /// The head in a round badge. Its middle is the picture's middle, so text beside it lines up.
+    static func badge(_ s: Style, px: Int, look: Look = .now) -> CGImage? {
+        guard let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let r = CGRect(x: 0, y: 0, width: px, height: px); c.interpolationQuality = .high
+        c.addEllipse(in: r); c.clip(); c.setFillColor(NSColor(hex: look.badge).cgColor); c.fill(r)
+        if s.animal == .picture { if let i = Sticker.image(s) { c.draw(i, in: r.insetBy(dx: r.width * 0.12, dy: r.width * 0.12)) } }
+        else {
+            let side: CGFloat = s.animal == .bunny ? 124 : 96, y: CGFloat = s.animal == .bunny ? 78 : 74
+            if let i = image(s, act: .sit, heading: -1.75, scale: CGFloat(px) / side, crop: CGRect(x: 120 - side / 2, y: y, width: side, height: side), shadow: 0, tweak: { $0.headPitch = 0.3; $0.headRoll = 0.1; $0.eyeOpen = 1; $0.earBack = 0; $0.tailSide = 0; $0.tailUp = 0 }) { c.draw(i, in: r) }
+        }
+        return c.makeImage()
+    }
+
+    static func appIcon(_ s: Style, px: Int, look: Look = .now) -> CGImage? {
         guard let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let S = CGFloat(px) / 1024; c.scaleBy(x: S, y: S); c.interpolationQuality = .high
         let r = CGRect(x: 100, y: 100, width: 824, height: 824), path = CGPath(roundedRect: r, cornerWidth: 186, cornerHeight: 186, transform: nil)
-        c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: -10 * S), blur: 24 * S, color: NSColor(white: 0, alpha: 0.3).cgColor); c.addPath(path); c.setFillColor(NSColor(hex: "E5B437").cgColor); c.fillPath(); c.restoreGState()
+        c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: -10 * S), blur: 24 * S, color: NSColor(white: 0, alpha: 0.3).cgColor); c.addPath(path); c.setFillColor(NSColor(hex: look.accentHex).cgColor); c.fillPath(); c.restoreGState()
         c.addPath(path); c.clip()
-        let g = CGGradient(colorsSpace: nil, colors: [NSColor(hex: "F3CB57").cgColor, NSColor(hex: "DDA526").cgColor] as CFArray, locations: nil)!
+        let g = CGGradient(colorsSpace: nil, colors: [NSColor(hex: look.icon.0).cgColor, NSColor(hex: look.icon.1).cgColor] as CFArray, locations: nil)!
         c.drawLinearGradient(g, start: CGPoint(x: 0, y: 924), end: CGPoint(x: 0, y: 100), options: [])
         if s.animal == .picture { if let i = Sticker.image(s) { c.draw(i, in: r.insetBy(dx: 110, dy: 110)) } }
         else {
@@ -63,6 +76,24 @@ enum Still {
                 if let g = Renderer.shared.image(r, crop: box, scale: k) { c.draw(g, in: CGRect(x: o.x + f.pos.x - 120 * k, y: o.y + f.pos.y - 58 * k, width: 240 * k, height: 220 * k)) }
             }
         }
+        if let i = c.makeImage() { png(i, path) }
+    }
+
+    /// Test sheet: every toy, played with the real springs, a picture every 0.35 s.
+    static func toys(_ path: String) {
+        let cw = 200, chh = 184, cols = 18, rows = Plaything.real.count * 2, W = cw * cols / 2, H = chh * rows * 2
+        guard let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        c.setFillColor(NSColor(hex: "F4F4F2").cgColor); c.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        for (n, toy) in Plaything.real.enumerated() { for side in 0..<2 {
+            let a = Animator(), s = Style.builtins[[1, 0, 8, 4][(n + side) % 4]]; a.heading = side == 0 ? -2.35 : -0.8; a.toys = toy; a.play(.sit); a.snap(); a.play(.play)
+            for k in 0..<cols {
+                for _ in 0..<21 { a.step(1 / 60) }
+                let f = buildRig(a.pose, style: s, heading: a.heading, eyes: a.eyes, spinner: -1, time: a.time), row = (n * 2 + side) * 2 + k / 9
+                let o = CGRect(x: (k % 9) * cw, y: H - (row + 1) * chh, width: cw, height: chh), box = CGRect(x: 0, y: 0, width: 240, height: 220)
+                c.saveGState(); c.translateBy(x: o.minX, y: o.minY); c.scaleBy(x: CGFloat(cw) / 240, y: CGFloat(cw) / 240)
+                if let g = Renderer.shared.image(f, crop: box, scale: 1) { c.draw(g, in: box) }; Effects.draw(c, a, f, s); c.restoreGState()
+            }
+        } }
         if let i = c.makeImage() { png(i, path) }
     }
 

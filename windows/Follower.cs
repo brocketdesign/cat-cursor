@@ -13,7 +13,7 @@ struct MouseSample
     public int leftClicks, rightClicks, otherClicks;    // new presses since last frame
     public double scroll;
     public float? volume;                               // set when the volume just changed
-    public bool busy, small;
+    public bool busy, small, typed;
 }
 
 /// Decides what the cat does and where it stands. Position is the cat's feet.
@@ -23,6 +23,8 @@ sealed class Follower
     public P2 pos = new P2(400, 400);
     public double size = 1;             // points per rig unit
     public bool allowSleep = true;
+    public Plaything toy = Plaything.none;      // what it plays with when nothing happens
+    public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
     public double shrink = 1, idle, gap;
     public Act? cue;                    // set for the one frame where a move with a sound begins
     P2? last, trail, downAt;            // trail: dragged behind the pointer like a leash, so the cat faces where it is going
@@ -37,6 +39,7 @@ sealed class Follower
         double dx = m.p.x - from.x, moved = hypot(dx, m.p.y - from.y), wasIdle = idle;
         if (moved > 0.5 || m.leftClicks + m.rightClicks + m.otherClicks > 0 || m.scroll != 0) idle = 0; else idle += dt;
         if (idle < wasIdle) nextStretch = random(12, 17);
+        if (idle == 0 || m.typed) { if (calm > 0) { playFrom = random(11, 14); playFor = random(14, 20); } calm = 0; } else calm += dt;
         shrink += ((m.small ? 0.62 : 1) - shrink) * (1 - Math.Exp(-12 * dt));
         double k = size * shrink; var act = anim.act;
 
@@ -80,9 +83,11 @@ sealed class Follower
         var g = Rig.ProjectGround(cos(anim.heading) * 33, sin(anim.heading) * 33);
         double ex = m.p.x - g.x * k - pos.x, ey = m.p.y - (g.y * k - 1) - pos.y, err = hypot(ex, ey), speed = 0;
         gap = dist;
-        if (!locked || dist > 260)
+        // Busy spinning or purring: stay put, but glide along if the pointer leaves.
+        double pullIn = locked ? Math.Max(0, 1 - 90 / Math.Max(err, 1)) : 1;
+        if (pullIn > 0)
         {
-            double f = 1 - Math.Exp(-(m.left ? 22.0 : 11.0) * dt);
+            double f = (1 - Math.Exp(-(m.left ? 22.0 : 11.0) * dt)) * pullIn;
             pos.x += ex * f; pos.y += ey * f; speed = err * f / dt;
         }
         double unit = speed / k;        // rig units per second
@@ -119,7 +124,12 @@ sealed class Follower
         }
         else if (m.busy) anim.play(Act.loading);
         else if (act == Act.sleep && idle < 0.1) anim.play(Act.wake);
-        else if (idle > 40 && allowSleep) anim.play(Act.sleep);
+        else if (idle > (toy == Plaything.none ? 40 : 80) && allowSleep) anim.play(Act.sleep);
+        else if (toy != Plaything.none && calm > playFrom)
+        {
+            anim.toys = toy;
+            if (calm < playFrom + playFor) anim.play(Act.play); else { playFrom = calm + random(8, 14); playFor = random(14, 20); anim.play(Act.sit); }
+        }
         else if (idle > 6) { if (idle > nextStretch) { nextStretch = idle + random(14, 24); anim.play(Act.stretch, true); } else anim.play(Act.sit); }
         else anim.play(Act.idle);
 

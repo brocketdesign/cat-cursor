@@ -1,0 +1,13 @@
+name: Languages
+on:
+  push: { paths: ['Languages/**'] }
+  pull_request: { paths: ['Languages/**'] }
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 Languages/check.py

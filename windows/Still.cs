@@ -46,8 +46,23 @@ static class Still
     public static Bitmap Head(Style s, int px)
     {
         float side = s.animal == Animal.bunny ? 106 : 78;
-        if (s.animal == Animal.picture) { var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(Sticker.Image(s), 0, 0, px, px); } return b; }
+        if (s.animal == Animal.picture) { var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; Sticker.Use(s, img => g.DrawImage(img, 0, 0, px, px)); } return b; }
         return Image(s, Act.sit, 0, -1.75f, px / side + 0.0001f, new RectangleF(120 - side / 2, 92, side, side), 0, false, p => { p.headPitch = 0.3f; p.headRoll = 0.1f; p.eyeOpen = 1; p.earBack = 0; return p; });
+    }
+
+    /// The head in a round badge. Its middle is the picture's middle, so text beside it lines up.
+    public static Bitmap Badge(Style s, int px)
+    {
+        var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(b)) using (var gold = new SolidBrush(Style.Rgb(Model.Red ? "D9566D" : "F3CB57")))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half; g.FillEllipse(gold, 0, 0, px, px);
+            if (s.animal == Animal.picture) { Sticker.Use(s, img => g.DrawImage(img, px * 0.12f, px * 0.12f, px * 0.76f, px * 0.76f)); return b; }
+            float side = s.animal == Animal.bunny ? 124 : 96, y = s.animal == Animal.bunny ? 78 : 74;
+            using (var i = Image(s, Act.sit, 0, -1.75f, px / side + 0.0001f, new RectangleF(120 - side / 2, y, side, side), 0, false, p => { p.headPitch = 0.3f; p.headRoll = 0.1f; p.eyeOpen = 1; p.earBack = 0; p.tailSide = 0; p.tailUp = 0; return p; }))
+            using (var q = new TextureBrush(i)) g.FillEllipse(q, 0, 0, px, px);
+        }
+        return b;
     }
 
     public static Bitmap AppIcon(Style s, int px)
@@ -58,8 +73,8 @@ static class Still
             g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half;
             float m = px * 0.02f, w = px - 2 * m, r = w * 0.45f;
             path.AddArc(m, m, r, r, 180, 90); path.AddArc(m + w - r, m, r, r, 270, 90); path.AddArc(m + w - r, m + w - r, r, r, 0, 90); path.AddArc(m, m + w - r, r, r, 90, 90); path.CloseFigure();
-            using (var q = new LinearGradientBrush(new PointF(0, 0), new PointF(0, px), Style.Rgb("F3CB57"), Style.Rgb("DDA526"))) g.FillPath(q, path);
-            if (s.animal == Animal.picture) { g.DrawImage(Sticker.Image(s), px * 0.13f, px * 0.13f, px * 0.74f, px * 0.74f); return b; }
+            using (var q = new LinearGradientBrush(new PointF(0, 0), new PointF(0, px), Style.Rgb(Model.Red ? "DE5F76" : "F3CB57"), Style.Rgb(Model.Red ? "A92C46" : "DDA526"))) g.FillPath(q, path);
+            if (s.animal == Animal.picture) { Sticker.Use(s, img => g.DrawImage(img, px * 0.13f, px * 0.13f, px * 0.74f, px * 0.74f)); return b; }
             float side = s.animal == Animal.bunny ? 132 : 95;
             using (var i = Image(s, Act.sit, 0, -1.85f, px / side + 0.0001f, new RectangleF(120 - side / 2, 80, side, side), 0, false, p => { p.headRoll = 0.1f; p.headPitch = 0.3f; p.tailSide = 0; p.tailUp = 0; p.eyeOpen = 1; p.earBack = 0; return p; }))
             using (var q = new TextureBrush(i)) g.FillPath(q, path);
@@ -109,14 +124,18 @@ static class Sticker
     static readonly Dictionary<string, Bitmap> cache = new Dictionary<string, Bitmap>();
     const int N = 360;
 
-    public static Bitmap Image(Style s)
+    /// Uses a cached sticker bitmap under the cache lock, since GDI+ forbids reading one Bitmap from multiple threads at once.
+    public static void Use(Style s, Action<Bitmap> draw)
     {
         string key = $"{s.emoji}|{s.imageFile}|{s.outline}|{s.outlineWidth}";
         lock (cache)
         {
-            if (cache.TryGetValue(key, out var hit)) return hit;
-            if (cache.Count > 30) cache.Clear();
-            return cache[key] = Make(s);
+            if (!cache.TryGetValue(key, out var hit))
+            {
+                if (cache.Count > 30) { foreach (var old in cache.Values) old.Dispose(); cache.Clear(); }
+                cache[key] = hit = Make(s);
+            }
+            draw(hit);
         }
     }
     static Bitmap Make(Style s)
@@ -148,7 +167,7 @@ static class Sticker
         return o;
     }
     /// Draws into y-up canvas units.
-    public static void Put(Graphics g, Style s, float x, float y, float w, float h) => g.DrawImage(Image(s), new[] { new PointF(x, y + h), new PointF(x + w, y + h), new PointF(x, y) });
+    public static void Put(Graphics g, Style s, float x, float y, float w, float h) => Use(s, img => g.DrawImage(img, new[] { new PointF(x, y + h), new PointF(x + w, y + h), new PointF(x, y) }));
 
     public static void Draw(Graphics g, Animator a, Style s)
     {
@@ -165,6 +184,7 @@ static class Sticker
             case Act.meow: sy = 1 + Math.Sin(Math.Min(1, t) * Math.PI) * 0.14; sx = 2 - sy; break;
             case Act.stretch: case Act.wake: sx = 1 + Math.Sin(Math.Min(1, t) * Math.PI) * 0.22; sy = 2 - sx; break;
             case Act.loading: rot = Math.Sin(T * 3) * 0.15; break;
+            case Act.play: rot = left * 0.08 + Math.Sin(T * 8) * 0.1; y = Math.Abs(Math.Sin(T * 4)) * 7; sy = 1 + Math.Sin(T * 8) * 0.05; sx = 2 - sy; break;
             default: sy = 1 + Math.Sin(T * 2.4) * 0.025; sx = 2 - sy; break;
         }
         const float D = 78; bool spin = a.act == Act.roll || a.act == Act.fall; float foot = spin ? 0.5f : s.imageFile == null ? 0.2f : 0.08f;

@@ -5,7 +5,7 @@ import QuartzCore
 enum Power: String, Codable, CaseIterable, Identifiable {
     case none, lightning, fire, ice, quake, shadow, stars
     var id: String { rawValue }
-    var label: String { ["none": "None", "lightning": "Lightning", "fire": "Fire", "ice": "Ice", "quake": "Earthquake", "shadow": "Shadow", "stars": "Stardust"][rawValue]! }
+    var label: String { L("power.\(rawValue)") }
 }
 
 /// One glowing or solid thing: a line between two points with a radius at each end.
