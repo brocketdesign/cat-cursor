@@ -6,7 +6,7 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 
 **[Download for Mac](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 or later, Apple Silicon and Intel
 
-**[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11, new and a little less tested
+**[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 7 SP1 or later, new and a little less tested
 
 [Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
 
@@ -22,6 +22,16 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 2. Open **Cat Cursor.exe**. Windows shows a blue warning, because the app isn't signed (that needs a paid certificate). Click **More info > Run anyway**.
 
 There is nothing else to install. The cat's icon sits next to the clock, and Control-Alt-Shift-C turns it on or off. To remove the app, quit it from that icon and delete the file.
+
+### Windows 7 SP1
+
+Three pieces that Windows 10 and 11 already include are needed on Windows 7:
+
+1. **.NET Framework 4.8** (the offline installer works without an internet connection).
+2. **KB4019990 (Platform Update)** — provides the Windows 7 build of `d3dcompiler_47.dll`. The Windows 10 build imports UCRT and will not load on Windows 7.
+3. **Segoe UI Emoji** (`seguiemj.ttf`) for emoji-based styles. Copy it from a Windows 10/11 machine and install it for your user account (right-click > Install).
+
+Windows 7 skips `D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT`, `shcore.dll!GetDpiForMonitor` and `SHQueryUserNotificationState`: emoji draw monochrome, DPI comes from the screen DC, and remote-viewing mirror drivers cannot trick the app into hiding the cat. If WPF fails to start on an old display driver, set `HKCU\Software\Microsoft\Avalon.Graphics\DisableHWAcceleration` to `1`.
 
 ## Turning it off
 

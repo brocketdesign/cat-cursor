@@ -59,12 +59,30 @@ static class Native
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr h, int id, int mods, int key);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32.dll", SetLastError = true)] public static extern int SendInput(int n, MOUSEINPUT[] i, int size);
+    [DllImport("gdi32.dll")] public static extern int GetDeviceCaps(IntPtr dc, int index);
+    [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
     [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr m, int type, out uint x, out uint y);
     [DllImport("dwmapi.dll")] public static extern int DwmFlush();
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
     [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
 
-    public static double Scale(POINT p) => GetDpiForMonitor(MonitorFromPoint(p, 2), 0, out var x, out _) == 0 && x > 0 ? x / 96.0 : 1;
+    public static readonly bool Win7OrOlder = Environment.OSVersion.Version < new Version(6, 2);
+    static readonly bool hasShcore = SupportsShcore();
+    static bool SupportsShcore()
+    {
+        try { return GetDpiForMonitor(MonitorFromPoint(default(POINT), 2), 0, out _, out _) >= 0; }
+        catch (DllNotFoundException) { return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+    public static double Scale(POINT p)
+    {
+        if (hasShcore) return GetDpiForMonitor(MonitorFromPoint(p, 2), 0, out var x, out _) == 0 && x > 0 ? x / 96.0 : 1;
+        IntPtr dc = GetDC(IntPtr.Zero);                  // Windows 7 has no shcore.dll; use the screen DC's DPI
+        if (dc == IntPtr.Zero) return 1;
+        try { int dpi = GetDeviceCaps(dc, 88); return dpi > 0 ? dpi / 96.0 : 1; }   // 88 = LOGPIXELSX
+        finally { ReleaseDC(IntPtr.Zero, dc); }
+    }
 }
 
 /// How much of the mouse Windows lets us hear right now.
