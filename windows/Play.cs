@@ -15,7 +15,7 @@ using Orientation = System.Windows.Controls.Orientation;
 using Skin = global::Style;
 
 /// How the settings look and move. Yarn is what everybody starts with; the other one is "parts".
-static class Play
+static class Toy
 {
     static readonly Dictionary<string, SolidColorBrush> made = new Dictionary<string, SolidColorBrush>();
     public static Color C(string hex) { var c = Skin.Rgb(hex); return Color.FromRgb(c.R, c.G, c.B); }
