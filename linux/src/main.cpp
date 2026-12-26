@@ -3,6 +3,8 @@
 #include <QDBusConnection>
 #include <cstdio>
 #include <QDBusMessage>
+#include <QDBusInterface>
+#include <QDBusReply>
 #include <QQuickPaintedItem>
 
 #include <QGuiApplication>
@@ -45,6 +47,33 @@ class Preview : public QQuickPaintedItem {
     }
 };
 
+
+// Loading the optional native effect is reversible and session-local.
+// A pre-existing user-loaded effect is never unloaded by this app.
+class KWinEffectSession {
+    bool owned = false;
+public:
+    explicit KWinEffectSession(bool enabled) {
+        if (!enabled || !KWinCursorSource::isKDE())
+            return;
+        QDBusInterface effects("org.kde.KWin", "/Effects", "org.kde.kwin.Effects");
+        effects.setTimeout(1500);
+        if (!effects.isValid()) return;
+        const QDBusReply<bool> loaded = effects.call("isEffectLoaded", "catcursorbridge");
+        if (!loaded.isValid() || loaded.value()) return;
+        const QDBusReply<bool> supported = effects.call("isEffectSupported", "catcursorbridge");
+        if (!supported.isValid() || !supported.value()) return;
+        const QDBusReply<bool> result = effects.call("loadEffect", "catcursorbridge");
+        owned = result.isValid() && result.value();
+    }
+    ~KWinEffectSession() {
+        if (!owned) return;
+        QDBusInterface effects("org.kde.KWin", "/Effects", "org.kde.kwin.Effects");
+        effects.setTimeout(1500);
+        effects.call("unloadEffect", "catcursorbridge");
+    }
+};
+
 /** @brief Share one overlay between launcher invocations. */
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -83,6 +112,7 @@ int main(int argc, char *argv[]) {
         }
         return 0;
     }
+    KWinEffectSession effect(live && !app.arguments().contains("--no-native"));
     Backend backend(live && !smoke);
 
     QQmlApplicationEngine engine;

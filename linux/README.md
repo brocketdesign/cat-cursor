@@ -73,8 +73,9 @@ effect against the exact active KWin development headers and version:
 
 The additional development tools are KWin development files and
 extra-cmake-modules. GLM is discovered from the system or the ignored
-`linux/.deps/glm` directory. The effect is never auto-installed, auto-loaded
-or enabled. For a manually approved installation, a distro package or admin
+`linux/.deps/glm` directory. The effect is never auto-installed or enabled at login. If it is already
+installed, the application can load it for the current session and unload it
+on normal exit. Start with `--no-native` to opt out of automatic loading. For a manually approved installation, a distro package or admin
 may install only the `kwin-effect` component to Qt's plugin directory:
 
     cmake --install linux/build --prefix /usr --component kwin-effect
