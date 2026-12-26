@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import SwiftUI
 import simd
 
 /// Tests that use a scripted mouse, so the real pointer is never moved.
@@ -74,6 +75,35 @@ enum SelfTest {
             a.save(); let b = Model(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)
             b.remove(b.current); check("delete falls back to Midnight", b.custom.isEmpty && b.current.id == "midnight")
         }
+        if let en = Lang.english {     // only inside the finished app, where the language files are
+            let ids = Lang.all.filter { $0.file == nil }.map(\.id); check("ships five languages", Set(ids).isSuperset(of: ["en", "zh-Hans", "fr", "ja", "es"]), "\(ids)")
+            for l in Lang.all where l.file == nil && l.id != "en" { let gone = en.texts.keys.filter { Language.base($0) == $0 && l.texts[$0] == nil }; check("\(l.name) is complete", gone.isEmpty, gone.joined(separator: " ")) }
+            var missing: [String] = []; func need(_ k: String) { if en.texts[k] == nil { missing.append(k) } }
+            Act.allCases.forEach { need("move.\($0.rawValue)") }; Animal.allCases.forEach { need("animal.\($0.rawValue)") }; Pattern.allCases.forEach { need("pattern.\($0)") }; Accessory.allCases.forEach { need("wear.\($0.rawValue)") }; Power.allCases.forEach { need("power.\($0.rawValue)") }; Style.builtins.forEach { need("style.\($0.id)") }
+            check("every move and style has a text", missing.isEmpty, missing.joined(separator: " "))
+            Lang.use("en"); check("English stays as it was", Style.builtins.allSatisfy { $0.title == $0.name && $0.says == $0.word } && Animal.cat.label == "Cat" && L("menu.off") == "Turn Off" && L("cursor.login") == "Open when I log in")
+            func finds(_ w: [String]) -> String? { Lang.match(w)?.id }
+            check("follows the computer", finds(["fr-CA"]) == "fr" && finds(["zh-CN"]) == "zh-Hans" && finds(["zh-Hans-SG"]) == "zh-Hans" && finds(["es_MX"]) == "es" && finds(["ja"]) == "ja" && finds(["xx", "ja-JP"]) == "ja" && finds(["en-GB", "fr"]) == "en")
+            check("Traditional Chinese readers don't get Simplified", finds(["zh-Hant-TW"]) == nil && finds(["zh-HK"]) == nil)
+            Lang.use("fr"); var mine = Style.builtins[8]; let shown = mine.title; mine.id = "X"; mine.name = "Bear"; mine.word = "Hello"
+            check("built-in styles are translated, own names and words are not", shown == "Ours" && mine.title == "Bear" && mine.says == "Hello" && Style.builtins[8].says == "GROAR !")
+            check("a copy of a copy keeps its name", Model.copyName("Ours") == "Ours à moi" && Model.copyName("Ours à moi") == "Ours à moi")
+            check("fills in words", L("delete.ask", ["name": "{name} $1"]) == "Supprimer « {name} $1 » ?")
+            func read(_ s: String) -> Language? { try? Language(Data(s.utf8), id: "t", english: en.texts) }
+            let bits = read(#"{"language":"Test","code":"xx","texts":{"tab.style":"Look","delete.ask":"Gone?","nonsense":"x","tab.cursor":5,"edit.nose":" ","menu.off.mac":"Uit"}}"#)
+            check("keeps only the good lines of a file", bits?.texts == ["tab.style": "Look", "menu.off.mac": "Uit"], "\(bits?.texts ?? [:])")
+            check("refuses broken files", read("{") == nil && read("[]") == nil && read(#"{"texts":{"tab.style":"x"}}"#) == nil && read(#"{"language":"A","texts":{}}"#) == nil)
+            check("the file to translate opens again", read(Lang.template())?.texts.count == en.texts.count && Lang.template().contains("My language"))
+            if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
+                let u = Store.folder.appendingPathComponent("in.json"); try? #"{"language":"Nederlands","code":"nl","author":"../../An na","texts":{"tab.style":"Stijl"}}"#.write(to: u, atomically: true, encoding: .utf8)
+                let l = try? Lang.add(u), m = Model(); m.language = l?.id ?? ""
+                check("somebody's own language works", L("tab.style") == "Stijl" && L("tab.cursor") == "Cursor" && finds(["nl-BE"]) == l?.id, l?.id ?? "")
+                check("its file stays in its folder", l?.file?.deletingLastPathComponent().standardizedFileURL == Lang.folder.standardizedFileURL)
+                check("the language is remembered", { _ = Model(); return Lang.now?.id == l?.id }()); let had = Lang.all.count; _ = try? Lang.add(u); check("adding it again replaces it", Lang.all.count == had)
+                try? FileManager.default.removeItem(at: Lang.folder); m.language = ""
+            }
+            Lang.use("en")
+        }
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#
@@ -126,6 +156,21 @@ enum SelfTest {
                 if shots.count >= 240 { tm.invalidate(); a.window?.orderOut(nil); DispatchQueue.concurrentPerform(iterations: shots.count) { n in autoreleasepool { try? NSBitmapImageRep(cgImage: shots[n]).representation(using: .png, properties: [.compressionFactor: 0.2])?.write(to: URL(fileURLWithPath: String(format: "%@/ui%03d.png", dir, n))) } }; NSApp.terminate(nil) }
             }
         }
+    }
+
+    /// Pictures of the settings in every language, drawn without showing a window.
+    static func langSheet(_ dir: String) {
+        let m = Model(), was = (m.language, m.selected)
+        for l in Lang.all { m.language = l.id
+            for (n, tab, id, h) in [("style", 0, "bear", 730.0), ("hero", 0, "voltpaw", 1150), ("cursor", 1, "bear", 860), ("emoji", 0, "frog", 730)] {
+                m.selected = id; let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 940, height: h), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false), v = NSHostingView(rootView: Studio(model: m, tab: tab))
+                w.contentView = v; v.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date() + 0.25)
+                if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(l.id)-\(n).png")) }
+                w.contentView = nil
+            }
+            for s in [Style.builtins[0], Style.builtins[12], Style.builtins[17]] { if let i = Still.image(s, act: .meow, t: 0.5, scale: 2) { Still.png(i, "\(dir)/\(l.id)-says-\(s.id).png") } }
+        }
+        (m.language, m.selected) = was
     }
 
     /// Picture of one of this app's own windows (needs no Screen Recording permission).

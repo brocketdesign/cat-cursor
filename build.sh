@@ -20,7 +20,7 @@ done
 wait
 iconutil -c icns -o "$APP/Contents/Resources/Cat.icns" build/Cat.iconset
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -34,12 +34,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleShortVersionString</key><string>1.3.1</string>
     <key>CFBundleVersion</key><string>5</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array>$(for f in Languages/*.json; do echo -n "<string>$(basename $f .json)</string>"; done)</array>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>
 PLIST
-cp -R Sounds "$APP/Contents/Resources/"
+cp -R Sounds Languages "$APP/Contents/Resources/"; rm -f "$APP"/Contents/Resources/Languages/*.{py,md}(N)
 codesign --force --deep --sign - -r='designated => identifier "local.catcursor"' "$APP"
 ditto -c -k --keepParent "$APP" build/Cat-Cursor.zip
 [[ "${1:-}" == "--no-install" ]] && { echo "Built: build/Cat-Cursor.zip"; exit 0; }

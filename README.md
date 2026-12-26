@@ -47,6 +47,12 @@ Move fast or click to see their powers: lightning, fire, ice, earthquakes, shado
 
 [Watch them in action](https://www.youtube.com/shorts/15-0VEQwVsY)
 
+## Your language
+
+English, 简体中文, Français, 日本語 and Español. The app follows your computer, and the globe at the top of its window changes it.
+
+Yours isn't there? Click the globe, then **Create a language…**. You get a small text file to translate, and **Add a language…** puts it in the app right away. To share it with everyone, see [how to translate](Languages/README.md).
+
 ## Make your own
 
 Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or your own picture, or press **Surprise me**. The app's icons change to match.
@@ -65,6 +71,7 @@ Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or 
 | `Follower.swift` | Reactions to the mouse |
 | `Style.swift` | The built-in characters |
 | `Powers.swift` | The superheroes' powers |
+| `Lang.swift` | Languages, with one file each in `Languages/` |
 
 The Windows version is in `windows/` (C#, no extra packages). `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
 

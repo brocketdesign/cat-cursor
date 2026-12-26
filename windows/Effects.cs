@@ -9,6 +9,19 @@ static class Effects
     static readonly Color White = Style.Rgb("FAFAF7");
     static readonly FontFamily Bubble = new[] { "Comic Sans MS", "Segoe Print", "Segoe UI Black", "Segoe UI" }.Select(n => { try { return new FontFamily(n); } catch (ArgumentException) { return null; } }).FirstOrDefault(f => f != null) ?? FontFamily.GenericSansSerif;
 
+    /// The hand-written font only knows European letters, and GDI+ doesn't look for others by itself.
+    static FontFamily BubbleFor(string s)
+    {
+        foreach (char c in s ?? "")
+        {
+            string n = c >= 0x3040 && c < 0x3100 ? "Yu Gothic UI" : c >= 0x2E80 && c < 0xA000 || c >= 0xFF00 && c < 0xFFEF ? (Lang.Now.code.StartsWith("ja") ? "Yu Gothic UI" : "Microsoft YaHei") : c >= 0xAC00 && c < 0xD7B0 ? "Malgun Gothic" : c >= 0x0900 && c < 0x0E00 ? "Nirmala UI" : c >= 0x0E00 && c < 0x0F00 ? "Leelawadee UI" : null;
+            if (n == null) continue;
+            lock (fonts) { if (!fonts.TryGetValue(n, out var f)) { try { f = new FontFamily(n); } catch (ArgumentException) { f = FontFamily.GenericSansSerif; } fonts[n] = f; } return f; }
+        }
+        return Bubble;
+    }
+    static readonly System.Collections.Generic.Dictionary<string, FontFamily> fonts = new System.Collections.Generic.Dictionary<string, FontFamily>();
+
     public static bool Active(Animator a) => a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall;
 
     /// Sets up `g` so that canvas units, y up, land on the picture.
@@ -49,13 +62,13 @@ static class Effects
             {
                 float pop = Math.Min(1, t / 0.13f), fade = Math.Max(0, (t - 0.88f) / 0.22f), size = (0.62f + 0.5f * a.loudness) * (pop < 1 ? pop * 1.12f : 1) * (1 - fade * 0.35f), al = 1 - fade;
                 if (size <= 0.05f) break;
-                float left = Math.Cos(a.heading) > 0.2 ? 1 : -1, w = Math.Max(60, Width(s.word, 23) + 28), half = w / 2 * size;
+                float left = Math.Cos(a.heading) > 0.2 ? 1 : -1, w = Math.Max(60, Width(s.Says, 23) + 28), half = w / 2 * size;
                 float x = Math.Min(Math.Max(hx + left * 26, half + 4), Rig.CanvasW - half - 4), y = Math.Min(top + 24, Rig.CanvasH - 21);
                 var st = g.Save(); g.TranslateTransform(x, y); g.ScaleTransform(size, size);
                 foreach (var (dx, dy, r) in new[] { (-left * 14, -24f, 4.2f), (-left * 18, -32f, 2.6f) }) Oval(g, new RectangleF(dx - r, dy - r * 0.85f, 2 * r, 1.7f * r), 2, al);
                 g.RotateTransform((Sin(t * 18) * 0.02f + 0.02f) * 57.3f);
                 Oval(g, new RectangleF(-w / 2, -17, w, 34), 3, al);
-                Text(g, s.word, 0, 0, 23, Grey(0.04, al), null, 0.03f); g.Restore(st);
+                Text(g, s.Says, 0, 0, 23, Grey(0.04, al), null, 0.03f); g.Restore(st);
                 break;
             }
             case Act.purr:
@@ -102,13 +115,13 @@ static class Effects
         using (var p = new Pen(Grey(0.04, al), w)) g.DrawEllipse(p, r);
         if (r.Width > 30) using (var p = new Pen(Grey(0.04, al), w * 0.55f)) { var q = r; q.Inflate(0.6f, -1); q.Offset(1.1f, -0.8f); g.DrawEllipse(p, q); }
     }
-    static float Width(string s, float size) { using (var p = new GraphicsPath()) { p.AddString(s, Bubble, (int)FontStyle.Bold, size, new PointF(0, 0), StringFormat.GenericTypographic); return p.GetBounds().Width; } }
+    static float Width(string s, float size) { using (var p = new GraphicsPath()) { p.AddString(s, BubbleFor(s), (int)FontStyle.Bold, size, new PointF(0, 0), StringFormat.GenericTypographic); return p.GetBounds().Width; } }
     static void Text(Graphics g, string s, float x, float y, float size, Color c, Color? halo, float tilt)
     {
         if (string.IsNullOrEmpty(s) || c.A == 0) return;
         using (var p = new GraphicsPath())
         {
-            p.AddString(s, Bubble, (int)FontStyle.Bold, size, new PointF(0, 0), StringFormat.GenericTypographic);
+            p.AddString(s, BubbleFor(s), (int)FontStyle.Bold, size, new PointF(0, 0), StringFormat.GenericTypographic);
             var b = p.GetBounds(); var st = g.Save();
             g.TranslateTransform(x, y); g.RotateTransform(tilt * 57.3f); g.ScaleTransform(1, -1); g.TranslateTransform(-b.X - b.Width / 2, -b.Y - b.Height / 2);
             if (halo is Color h) using (var q = Round(Fade(h, c.A / 255.0 * 0.9), size * 0.2f)) g.DrawPath(q, p);

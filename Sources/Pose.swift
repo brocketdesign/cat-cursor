@@ -14,8 +14,7 @@ enum Act: String, CaseIterable, Identifiable {
     case idle, walk, run, sit, loading, sleep, wake, leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow, roll
     var id: String { rawValue }
     var label: String {
-        ["idle": "Idle", "walk": "Walk", "run": "Run", "sit": "Sit", "loading": "Loading", "sleep": "Sleep", "wake": "Wake up", "leftPaw": "Left paw", "rightPaw": "Right paw",
-         "bothPaws": "Both paws", "drag": "Drag", "fall": "Spin and fall", "purr": "Purr and turn", "stretch": "Stretch", "meow": "Talk", "roll": "Roll"][rawValue]!
+        L("move.\(rawValue)")
     }
     /// Length of one play; nil = lasts as long as the situation does.
     var duration: Float? {

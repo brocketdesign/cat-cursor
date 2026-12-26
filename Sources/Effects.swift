@@ -36,7 +36,7 @@ enum Effects {
             guard size > 0.05 else { break }
             c.saveGState(); c.setAlpha(alpha)
             let left: CGFloat = cos(CGFloat(a.heading)) > 0.2 ? 1 : -1
-            let font = bubbleFont(23), w = max(60, (s.word as NSString).size(withAttributes: [.font: font]).width + 28)
+            let font = bubbleFont(23), w = max(60, (s.says as NSString).size(withAttributes: [.font: font]).width + 28)
             let half = w / 2 * size
             let cx = min(max(head.x + left * 26, half + 4), CGFloat(canvasW) - half - 4), cy = min(top + 24, CGFloat(canvasH) - 21)
             c.translateBy(x: cx, y: cy); c.scaleBy(x: size, y: size)
@@ -44,7 +44,7 @@ enum Effects {
             let wob = sin(t * 18) * 0.02
             c.rotate(by: wob + 0.02)
             oval(c, CGRect(x: -w / 2, y: -17, width: w, height: 34), 3)
-            text(c, s.word, at: .zero, size: 23, color: NSColor(white: 0.04, alpha: 1), halo: nil, tilt: 0.03)
+            text(c, s.says, at: .zero, size: 23, color: NSColor(white: 0.04, alpha: 1), halo: nil, tilt: 0.03)
             c.restoreGState()
         case .purr:
             for i in 0..<4 {

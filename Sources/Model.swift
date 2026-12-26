@@ -17,8 +17,9 @@ final class Model: ObservableObject {
     @Published var naps: Bool { didSet { d.set(naps, forKey: "naps") } }
     @Published var sounds: Bool { didSet { d.set(sounds, forKey: "sounds") } }
     @Published var soundVolume: Double { didSet { d.set(soundVolume, forKey: "soundVolume") } }
+    @Published var language: String { didSet { d.set(language, forKey: "language"); Lang.use(language); onLanguage?() } }     // "" follows the computer
     @Published var loginError: String?
-    var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?
+    var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?, onLanguage: (() -> Void)?
     private var saving: DispatchWorkItem?
 
     init() {
@@ -27,6 +28,7 @@ final class Model: ObservableObject {
         size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
         hidePointer = d.bool(forKey: "hidePointer"); showDot = d.bool(forKey: "showDot"); hideTyping = d.bool(forKey: "hideTyping"); naps = d.bool(forKey: "naps")
         sounds = d.bool(forKey: "sounds"); soundVolume = d.double(forKey: "soundVolume")
+        language = d.string(forKey: "language") ?? ""; Lang.use(language)
         if let x = try? Data(contentsOf: file) {
             if let l = try? JSONDecoder().decode([Style].self, from: x) { custom = l }
             else { try? FileManager.default.copyItem(at: file, to: Store.folder.appendingPathComponent("styles-unreadable-\(Int(Date().timeIntervalSince1970)).json")) }
@@ -39,20 +41,42 @@ final class Model: ObservableObject {
     func edit(_ change: (inout Style) -> Void) {
         var s = current; let old = s; change(&s)
         guard s != old else { return }
-        if s.isBuiltin { s.id = UUID().uuidString; if s.name == old.name { s.name = "My \(old.name)" }; custom.append(s); selected = s.id }
+        if s.isBuiltin { s.id = UUID().uuidString; if s.name == old.name { s.name = L("edit.copyName", ["name": old.title]) }; custom.append(s); selected = s.id }
         else if let i = custom.firstIndex(where: { $0.id == s.id }) { custom[i] = s; changed() }
     }
     func add(_ s: Style) { custom.append(s); selected = s.id }
-    func duplicate() { var s = current; s.id = UUID().uuidString; s.name = "My \(s.name.replacingOccurrences(of: "My ", with: ""))"; add(s) }
+    func duplicate() { var s = current; s.id = UUID().uuidString; s.name = Model.copyName(current.title); add(s) }
+    /// "My Fox", and not "My My Fox" for a copy of a copy.
+    static func copyName(_ n: String) -> String {
+        let around = L("edit.copyName").components(separatedBy: "{name}"), a = around.first ?? "", b = around.last ?? ""
+        return !(a + b).isEmpty && n.hasPrefix(a) && n.hasSuffix(b) && n.count > a.count + b.count ? n : L("edit.copyName", ["name": n])
+    }
     func remove(_ s: Style) { custom.removeAll { $0.id == s.id }; if selected == s.id { selected = "midnight" } }
 
     func choosePicture() {
-        let p = NSOpenPanel(); p.allowedContentTypes = [.png, .jpeg, .gif, .webP, .heic, .tiff]; p.message = "Pick a picture. A PNG with a transparent background looks best."
+        let p = NSOpenPanel(); p.allowedContentTypes = [.png, .jpeg, .gif, .webP, .heic, .tiff]; p.message = L("picture.pick")
         guard p.runModal() == .OK, let u = p.url else { return }
         let name = UUID().uuidString + "." + u.pathExtension
         do { try FileManager.default.copyItem(at: u, to: Store.folder.appendingPathComponent(name)); edit { $0.animal = .picture; $0.imageFile = name } }
         catch { NSAlert(error: error).runModal() }
     }
+
+    // ---- languages
+    func addLanguage() {
+        let p = NSOpenPanel(); p.allowedContentTypes = [.json]; p.message = L("language.pick")
+        guard p.runModal() == .OK, let u = p.url else { return }
+        do {
+            let l = try Lang.add(u), e = Lang.english?.texts ?? [:], total = e.keys.filter { Language.base($0) == $0 }.count
+            language = l.id; tell(L("language.added", ["name": l.name, "done": "\(l.texts.keys.filter { e[$0] != nil && Language.base($0) == $0 }.count)", "total": "\(total)"]))
+        } catch { tell(L("language.bad", ["reason": (error as? Language.Problem).map { L($0 == .json ? "language.badJson" : "language.badEmpty") } ?? error.localizedDescription])) }
+    }
+    func createLanguage() {
+        let p = NSSavePanel(); p.allowedContentTypes = [.json]; p.nameFieldStringValue = "my-language.json"
+        guard p.runModal() == .OK, let u = p.url else { return }
+        do { try Lang.template().write(to: u, atomically: true, encoding: .utf8); NSWorkspace.shared.activateFileViewerSelecting([u]); tell(L("language.created")) } catch { NSAlert(error: error).runModal() }
+    }
+    func removeLanguage() { if let l = Lang.now, l.file != nil { do { try Lang.remove(l); language = "" } catch { NSAlert(error: error).runModal() } } }
+    private func tell(_ s: String) { let a = NSAlert(); a.messageText = s; a.runModal() }
 
     var atLogin: Bool {
         get { SMAppService.mainApp.status == .enabled }

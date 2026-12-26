@@ -7,7 +7,7 @@ enum EyeMode { open = 0, happy = 1, closed = 2, dizzy = 3 }
 
 static class Acts
 {
-    public static readonly string[] Labels = { "Idle", "Walk", "Run", "Sit", "Loading", "Sleep", "Wake up", "Left paw", "Right paw", "Both paws", "Drag", "Spin and fall", "Purr and turn", "Stretch", "Talk", "Roll" };
+    public static string Label(this Act a) => Lang.L("move." + a);
     /// Length of one play; null = lasts as long as the situation does.
     public static float? Duration(this Act a)
     {

@@ -88,7 +88,7 @@ enum Thumbs {
 struct Studio: View {
     @ObservedObject var model: Model
     @StateObject var stage = Stage()
-    @State private var tab = CommandLine.arguments.contains("--cursortab") ? 1 : 0
+    @State var tab = CommandLine.arguments.contains("--cursortab") ? 1 : 0
     @State private var confirmDelete: Style?
 
     var body: some View {
@@ -97,7 +97,8 @@ struct Studio: View {
                 Image(nsImage: Still.head(model.current, px: 64).map { NSImage(cgImage: $0, size: NSSize(width: 32, height: 32)) } ?? NSImage()).accessibilityHidden(true)
                 Text("Cat Cursor").font(.system(size: 17, weight: .bold))
                 Spacer()
-                Toggle(isOn: $model.enabled) { Text(model.enabled ? "On" : "Off").font(.system(size: 13, weight: .semibold)) }.toggleStyle(.switch).tint(gold)
+                languages
+                Toggle(isOn: $model.enabled) { Text(L(model.enabled ? "state.on" : "state.off")).font(.system(size: 13, weight: .semibold)) }.toggleStyle(.switch).tint(gold)
                     .accessibilityLabel("Cat cursor")
             }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 6)
 
@@ -109,15 +110,15 @@ struct Studio: View {
                             StageView(stage: stage, model: model).frame(width: 436, height: 400).offset(y: -20)
                         }.frame(maxWidth: .infinity).frame(height: 326).clipped()
                         HStack(spacing: 6) {
-                            Text("Drag to turn").font(.system(size: 11)).foregroundStyle(.secondary)
-                            Button("Show bones") { stage.bones.toggle() }.buttonStyle(Pill(on: stage.bones)).disabled(model.current.animal == .picture)
+                            Text(L("stage.turn")).font(.system(size: 11)).foregroundStyle(.secondary)
+                            Button(L("stage.bones")) { stage.bones.toggle() }.buttonStyle(Pill(on: stage.bones)).disabled(model.current.animal == .picture)
                         }
                     }
                     Flow { ForEach(Act.allCases) { a in Button(a.label) { stage.play(a); model.sound(a) }.buttonStyle(Pill(on: stage.act == a)) } }
                 }.frame(maxWidth: .infinity)
 
                 VStack(spacing: 10) {
-                    Picker("", selection: $tab) { Text("Style").tag(0); Text("Cursor").tag(1) }.pickerStyle(.segmented).labelsHidden()
+                    Picker("", selection: $tab) { Text(L("tab.style")).tag(0); Text(L("tab.cursor")).tag(1) }.pickerStyle(.segmented).labelsHidden()
                     ScrollView { Group { if tab == 0 { StyleEditor(model: model) } else { CursorSettings(model: model) } }.padding(14) }
                         .background(RoundedRectangle(cornerRadius: 14).fill(card))
                 }.frame(width: 300)
@@ -126,19 +127,34 @@ struct Studio: View {
             gallery.padding(.top, 12)
         }
         .frame(minWidth: 860, minHeight: 690).background(page).preferredColorScheme(.light).tint(gold)
-        .confirmationDialog("Delete “\(confirmDelete?.name ?? "")”?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
-            Button("Delete style", role: .destructive) { if let s = confirmDelete { model.remove(s) }; confirmDelete = nil }
-        } message: { Text("You can't get it back.") }
+        .confirmationDialog(L("delete.ask", ["name": confirmDelete?.name ?? ""]), isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
+            Button(L("delete.title"), role: .destructive) { if let s = confirmDelete { model.remove(s) }; confirmDelete = nil }
+        } message: { Text(L("delete.warning")) }
+    }
+
+    /// The globe is there so that people who can't read the current language still find it.
+    private var languages: some View {
+        Menu {
+            Picker(L("language.title"), selection: $model.language) {
+                Text(L("language.auto")).tag("")
+                ForEach(Lang.all) { l in Text(l.file == nil || l.author.isEmpty ? l.name : "\(l.name) (\(l.author))").tag(l.id) }
+            }.pickerStyle(.inline).labelsHidden()
+            Divider()
+            Button(L("language.add")) { model.addLanguage() }
+            Button(L("language.create")) { model.createLanguage() }
+            if Lang.now?.file != nil { Button(L("language.remove")) { model.removeLanguage() } }
+        } label: { Label(Lang.now?.name ?? "English", systemImage: "globe").labelStyle(.titleAndIcon) }
+            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel(L("language.title"))
     }
 
     private var gallery: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("Styles").font(.system(size: 13, weight: .bold))
+                Text(L("gallery.title")).font(.system(size: 13, weight: .bold))
                 Spacer()
-                Button("Surprise me") { model.add(.random()) }.buttonStyle(Pill())
-                Button("Copy this style") { model.duplicate() }.buttonStyle(Pill())
-                if !model.current.isBuiltin { Button("Delete") { confirmDelete = model.current }.buttonStyle(Pill()) }
+                Button(L("gallery.surprise")) { model.add(.random()) }.buttonStyle(Pill())
+                Button(L("gallery.copy")) { model.duplicate() }.buttonStyle(Pill())
+                if !model.current.isBuiltin { Button(L("gallery.delete")) { confirmDelete = model.current }.buttonStyle(Pill()) }
             }.padding(.horizontal, 20)
             ScrollViewReader { sc in
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -147,10 +163,10 @@ struct Studio: View {
                             Button { model.selected = s.id } label: {
                                 VStack(spacing: 2) {
                                     Image(nsImage: Thumbs.image(s)).frame(width: 78, height: 72)
-                                    Text(s.name).font(.system(size: 11, weight: s.id == model.selected ? .bold : .regular)).lineLimit(1).frame(width: 78)
+                                    Text(s.title).font(.system(size: 11, weight: s.id == model.selected ? .bold : .regular)).lineLimit(1).frame(width: 78)
                                 }.padding(.vertical, 6).padding(.horizontal, 4)
                                 .background(RoundedRectangle(cornerRadius: 12).fill(s.id == model.selected ? gold.opacity(0.45) : card)).contentShape(Rectangle())
-                            }.buttonStyle(.plain).id(s.id).accessibilityLabel(s.name).accessibilityAddTraits(s.id == model.selected ? .isSelected : [])
+                            }.buttonStyle(.plain).id(s.id).accessibilityLabel(s.title).accessibilityAddTraits(s.id == model.selected ? .isSelected : [])
                         }
                     }.padding(.horizontal, 20).padding(.bottom, 16)
                 }.onAppear { let first = CommandLine.arguments.contains("--film") ? "voltpaw" : model.selected; DispatchQueue.main.async { sc.scrollTo(first, anchor: .center) } }
@@ -167,41 +183,41 @@ struct StyleEditor: View {
         HStack { Text(t); Spacer(); ColorPicker(t, selection: Binding(get: { Color(nsColor: NSColor(hex: model.current[keyPath: k])) }, set: { c in let h = NSColor(c).hex; model.edit { $0[keyPath: k] = h } }), supportsOpacity: false).labelsHidden() }
     }
     private func slider(_ t: String, _ k: WritableKeyPath<Style, Float>, _ r: ClosedRange<Float>) -> some View {
-        HStack { Text(t).frame(width: 84, alignment: .leading); Slider(value: bind(k), in: r).accessibilityLabel(t) }
+        HStack { Text(t).lineLimit(1).minimumScaleFactor(0.7).frame(width: 92, alignment: .leading); Slider(value: bind(k), in: r).accessibilityLabel(t) }
     }
     private func title(_ t: String) -> some View { Text(t).font(.system(size: 12, weight: .bold)).padding(.top, 8) }
 
     var body: some View {
         let s = model.current, pic = s.animal == .picture
         VStack(alignment: .leading, spacing: 9) {
-            HStack { Text("Name"); TextField("Name", text: bind(\.name)).textFieldStyle(.roundedBorder) }
-            if s.isBuiltin { Text("Change anything to start your own copy.").font(.system(size: 11)).foregroundStyle(.secondary) }
-            Picker("Character", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 } } })) { ForEach(Animal.allCases) { Text($0.label).tag($0) } }
+            HStack { Text(L("edit.name")); TextField(L("edit.name"), text: Binding(get: { model.current.title }, set: { v in if v != model.current.title { model.edit { $0.name = v } } })).textFieldStyle(.roundedBorder) }
+            if s.isBuiltin { Text(L("edit.copyNote")).font(.system(size: 11)).foregroundStyle(.secondary) }
+            Picker(L("edit.character"), selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 } } })) { ForEach(Animal.allCases) { Text($0.label).tag($0) } }
             if pic {
-                HStack { Text("Emoji"); TextField("🐸", text: Binding(get: { s.emoji }, set: { v in model.edit { $0.emoji = v.last.map(String.init) ?? ""; $0.imageFile = nil } })).textFieldStyle(.roundedBorder).frame(width: 60); Spacer(); Button("Emoji list") { NSApp.orderFrontCharacterPalette(nil) } }
-                Button("Use my own picture…") { model.choosePicture() }
+                HStack { Text(L("edit.emoji")); TextField("🐸", text: Binding(get: { s.emoji }, set: { v in model.edit { $0.emoji = v.last.map(String.init) ?? ""; $0.imageFile = nil } })).textFieldStyle(.roundedBorder).frame(width: 60); Spacer(); Button(L("edit.emojiList")) { NSApp.orderFrontCharacterPalette(nil) } }
+                Button(L("edit.ownPicture")) { model.choosePicture() }
             } else {
-                title("Coat")
-                Picker("Pattern", selection: bind(\.pattern)) { ForEach(Pattern.allCases) { Text($0.label).tag($0) } }
-                color("Main colour", \.fur)
-                if s.pattern != .solid || s.animal == .bear { color("Second colour", \.fur2) }
-                color("Inside of ears", \.inner)
-                title("Face")
-                color("Eyes", \.eye); color("Pupils", \.pupil)
-                slider("Eye size", \.eyeSize, 0.6...1.4); slider("Pupil size", \.pupilSize, 0.3...0.95)
-                if s.animal == .cat || s.animal == .bunny || s.animal == .bear { Toggle("Nose", isOn: bind(\.nose)) }
-                title("Shape")
-                slider("Body", \.chub, 0.8...1.35); slider("Head", \.head, 0.8...1.25); slider("Ears", \.ears, 0.5...1.5); slider("Tail", \.tail, 0.4...1.3)
-                if s.animal != .bunny && s.animal != .bear { slider("Tail fluff", \.fluff, 0.8...3) }
-                title("Extras")
-                Picker("Wearing", selection: bind(\.accessory)) { ForEach(Accessory.allCases) { Text($0.label).tag($0) } }
-                if s.accessory != .none || s.pattern.rawValue >= 6 { color("Its colour", \.accessoryColor) }
-                Picker("Power", selection: bind(\.power)) { ForEach(Power.allCases) { Text($0.label).tag($0) } }
+                title(L("edit.coat"))
+                Picker(L("edit.pattern"), selection: bind(\.pattern)) { ForEach(Pattern.allCases) { Text($0.label).tag($0) } }
+                color(L("edit.mainColour"), \.fur)
+                if s.pattern != .solid || s.animal == .bear { color(L("edit.secondColour"), \.fur2) }
+                color(L("edit.insideEars"), \.inner)
+                title(L("edit.face"))
+                color(L("edit.eyes"), \.eye); color(L("edit.pupils"), \.pupil)
+                slider(L("edit.eyeSize"), \.eyeSize, 0.6...1.4); slider(L("edit.pupilSize"), \.pupilSize, 0.3...0.95)
+                if s.animal == .cat || s.animal == .bunny || s.animal == .bear { Toggle(L("edit.nose"), isOn: bind(\.nose)) }
+                title(L("edit.shape"))
+                slider(L("edit.body"), \.chub, 0.8...1.35); slider(L("edit.head"), \.head, 0.8...1.25); slider(L("edit.ears"), \.ears, 0.5...1.5); slider(L("edit.tail"), \.tail, 0.4...1.3)
+                if s.animal != .bunny && s.animal != .bear { slider(L("edit.fluff"), \.fluff, 0.8...3) }
+                title(L("edit.extras"))
+                Picker(L("edit.wearing"), selection: bind(\.accessory)) { ForEach(Accessory.allCases) { Text($0.label).tag($0) } }
+                if s.accessory != .none || s.pattern.rawValue >= 6 { color(L("edit.itsColour"), \.accessoryColor) }
+                Picker(L("edit.power"), selection: bind(\.power)) { ForEach(Power.allCases) { Text($0.label).tag($0) } }
             }
-            title("Sticker")
-            color("Edge colour", \.outline); slider("Edge width", \.outlineWidth, 0...2)
-            HStack { Text("Says"); TextField("MEOW!", text: Binding(get: { s.word }, set: { v in model.edit { $0.word = String(v.prefix(10)) } })).textFieldStyle(.roundedBorder) }
-            color(s.power == .none ? "Hearts and stars" : "Power colour", \.accent)
+            title(L("edit.sticker"))
+            color(L("edit.edgeColour"), \.outline); slider(L("edit.edgeWidth"), \.outlineWidth, 0...2)
+            HStack { Text(L("edit.says")); TextField(L("word.meow"), text: Binding(get: { model.current.says }, set: { v in if v != model.current.says { model.edit { $0.word = String(v.prefix(10)) } } })).textFieldStyle(.roundedBorder) }
+            color(L(s.power == .none ? "edit.hearts" : "edit.powerColour"), \.accent)
         }.font(.system(size: 12.5)).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -210,23 +226,23 @@ struct CursorSettings: View {
     @ObservedObject var model: Model
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack { Text("Size").frame(width: 60, alignment: .leading); Slider(value: $model.size, in: 36...150).accessibilityLabel("Size") }
-            HStack { Text("Opacity").frame(width: 60, alignment: .leading); Slider(value: $model.opacity, in: 0.3...1).accessibilityLabel("Opacity") }
+            HStack { Text(L("cursor.size")).lineLimit(1).minimumScaleFactor(0.7).frame(width: 70, alignment: .leading); Slider(value: $model.size, in: 36...150).accessibilityLabel(L("cursor.size")) }
+            HStack { Text(L("cursor.opacity")).lineLimit(1).minimumScaleFactor(0.7).frame(width: 70, alignment: .leading); Slider(value: $model.opacity, in: 0.3...1).accessibilityLabel(L("cursor.opacity")) }
             Divider()
-            Toggle("Hide the normal arrow", isOn: $model.hidePointer)
-            Toggle("Show a dot where you click", isOn: $model.showDot).disabled(!model.hidePointer)
-            Toggle("Step aside while I type", isOn: $model.hideTyping)
-            Toggle("Nap when I'm away", isOn: $model.naps)
+            Toggle(L("cursor.hideArrow"), isOn: $model.hidePointer)
+            Toggle(L("cursor.dot"), isOn: $model.showDot).disabled(!model.hidePointer)
+            Toggle(L("cursor.typing"), isOn: $model.hideTyping)
+            Toggle(L("cursor.naps"), isOn: $model.naps)
             Divider()
-            Toggle("Sound effects", isOn: Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) }))
-            HStack { Text("Volume").frame(width: 60, alignment: .leading); Slider(value: $model.soundVolume, in: 0.05...1) { if !$0 { model.sound(.meow) } }.accessibilityLabel("Sound effects volume") }.disabled(!model.sounds)
+            Toggle(L("cursor.sounds"), isOn: Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) }))
+            HStack { Text(L("cursor.volume")).lineLimit(1).minimumScaleFactor(0.7).frame(width: 70, alignment: .leading); Slider(value: $model.soundVolume, in: 0.05...1) { if !$0 { model.sound(.meow) } }.accessibilityLabel(L("cursor.volume")) }.disabled(!model.sounds)
             Divider()
-            Toggle("Open when I log in", isOn: Binding(get: { model.atLogin }, set: { model.atLogin = $0 }))
+            Toggle(L("cursor.login"), isOn: Binding(get: { model.atLogin }, set: { model.atLogin = $0 }))
             if let e = model.loginError { Text(e).font(.system(size: 11)).foregroundStyle(.red) }
             Divider()
-            Text("What it reacts to").font(.system(size: 12, weight: .bold))
-            Text("Click: taps with a paw\nDrag: pulls with both paws\nScroll: rolls up\nVolume keys: talks\nGentle shake: purrs\nHard shake: gets dizzy\nAn app opening: waits with you\nLeft alone: sits, then sleeps").font(.system(size: 12)).lineSpacing(4).foregroundStyle(.secondary)
-            Text("Control-Option-Command-C turns the cat on or off from anywhere.").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(L("cursor.reactsTitle")).font(.system(size: 12, weight: .bold))
+            Text(["click", "drag", "scroll", "volume", "gentle", "hard", "opening", "alone"].map { L("reacts.\($0)") }.joined(separator: "\n")).font(.system(size: 12)).lineSpacing(4).foregroundStyle(.secondary)
+            Text(L("cursor.shortcut", ["keys": "Control-Option-Command-C"])).font(.system(size: 12)).foregroundStyle(.secondary)
         }.font(.system(size: 12.5)).toggleStyle(.checkbox).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
