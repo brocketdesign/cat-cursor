@@ -175,13 +175,13 @@ struct PlayToggle: ToggleStyle {
 struct Swatches: View {
     let label: String, look: Look
     @Binding var hex: String
-    var reset: (() -> Void)? = nil          // for colours that can go back to following the pattern
+    var reset: (() -> Void)? = nil          // for colours that can go back to the usual one
     static let all = ["050505", "FFFFFF", "8A5A3C", "F08A2C", "F3CB57", "D8382E", "F2A0B5", "8E4FD0", "3E86D0"]
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text(label).font(.system(size: 12.5, weight: .semibold))
-                if let reset { Button(action: reset) { Image(systemName: "arrow.uturn.backward").font(.system(size: 10.5, weight: .bold)).contentShape(Rectangle()) }.buttonStyle(.plain).help(L("edit.likePattern")).accessibilityLabel("\(label): \(L("edit.likePattern"))") }
+                if let reset { Button(action: reset) { Image(systemName: "arrow.uturn.backward").font(.system(size: 10.5, weight: .bold)).contentShape(Rectangle()) }.buttonStyle(.plain).help(L("edit.usualColour")).accessibilityLabel("\(label): \(L("edit.usualColour"))") }
             }
             HStack(spacing: 4) {
                 ZStack {

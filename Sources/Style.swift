@@ -58,7 +58,9 @@ struct Style: Codable, Identifiable, Equatable {
     var imageFile: String? = nil
     var hero: Power? = nil          // optional, so styles saved before heroes existed still open
     var paws: String? = nil, chest: String? = nil      // their own colours; none = whatever the pattern paints there
-    /// The colours you see on the paws and the chest, whoever chose them.
+    var bell: String? = nil         // the one on the collar; none = off-white
+    /// The colours you see on the paws, the chest and the bell, whoever chose them.
+    var bellColor: String { bell ?? "FBFAF5" }
     var pawColor: String { paws ?? (pattern.rawValue >= 6 ? accessoryColor : animal == .fox ? inner : pattern == .tuxedo || pattern == .points ? fur2 : fur) }
     var chestColor: String { chest ?? (pattern == .tuxedo || pattern.rawValue >= 6 ? fur2 : fur) }
     var power: Power { get { hero ?? .none } set { hero = newValue == .none ? nil : newValue } }

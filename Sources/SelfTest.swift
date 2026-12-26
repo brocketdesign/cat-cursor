@@ -134,6 +134,8 @@ enum SelfTest {
             var p = s, c = s; p.paws = "00FF00"; c.chest = "00FF00"
             check("\(s.name): own paws and chest", !has(s, "00FF00") && has(p, "00FF00") && has(c, "00FF00") && p.pawColor == "00FF00" && c.chestColor == "00FF00" && (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(p))) == p)
         }
+        var ding = Style.builtins[0]; ding.bell = "00FF00"; let bare = !has(ding, "00FF00"); ding.accessory = .collar
+        check("the bell has its own colour, and only the bell", bare && has(ding, "00FF00") && { ding.accessory = .santa; return !has(ding, "00FF00") }())
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#

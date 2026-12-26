@@ -11,14 +11,14 @@ struct Prim {               // one rounded bone, already projected to the screen
     var b: SIMD4<Float>
     var sh: SIMD4<Float>    // shadow end points on the ground
     var up: SIMD4<Float>    // "back of the cat" direction in view space, w = blend softness
-    var info: SIMD4<Float>  // part, t0, t1, which ear (1 or -1)
+    var info: SIMD4<Float>  // part, t0, t1, which ear (1 or -1), or 1 for the bell
 }
 struct Uniforms {
     var view = SIMD4<Float>()       // px per unit, height px, prim count, time
     var headC = SIMD4<Float>(), headF = SIMD4<Float>(), headL = SIMD4<Float>(), headU = SIMD4<Float>()
     var fur = SIMD4<Float>(), fur2 = SIMD4<Float>(), eye = SIMD4<Float>(), pupil = SIMD4<Float>(), outline = SIMD4<Float>()
     var line = SIMD4<Float>(), inner = SIMD4<Float>(), acc = SIMD4<Float>()
-    var paw = SIMD4<Float>(), chest = SIMD4<Float>()     // w = 0: not set, the pattern decides
+    var paw = SIMD4<Float>(), chest = SIMD4<Float>(), bell = SIMD4<Float>()     // w = 0: not set, the usual colour
     var bib0 = SIMD4<Float>(), bib1 = SIMD4<Float>(), bib2 = SIMD4<Float>()     // throat, chest, tummy: x, y, depth, radius
     var p1 = SIMD4<Float>()         // pattern, outline width, eye mode, eye open
     var p2 = SIMD4<Float>()         // mouth, spinner (-1 = none), nose, eye size
@@ -158,7 +158,7 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(prev, 2.6, q, 2.6, .acc, k: 0); prev = q
         }
         let c = n + fw * (r + 2.5) - f * 1
-        if s.accessory == .collar { add(c - f * 2.5, 4, c - f * 3, 4, .white, k: 0) }
+        if s.accessory == .collar { add(c - f * 2.5, 4, c - f * 3, 4, .white, k: 0, side: 1) }
         else {
             for y in [Float(1), -1] { add(c + V3(0, y * 1, 0), 1.6, c + V3(0, y * 8.5, 0) + f * 0.5, 5, .acc, k: 0) }
             add(c + fw * 2, 2.6, c + fw * 2, 2.5, .white, k: 0)
@@ -193,7 +193,7 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     out.u.headF = SIMD4(viewDir(F), 0); out.u.headL = SIMD4(viewDir(L), 0); out.u.headU = SIMD4(viewDir(U), 0)
     out.u.fur = furC; out.u.fur2 = NSColorCache.rgba(s.fur2); out.u.eye = NSColorCache.rgba(s.eye); out.u.pupil = NSColorCache.rgba(s.pupil)
     out.u.outline = NSColorCache.rgba(s.outline); out.u.inner = NSColorCache.rgba(s.inner); out.u.acc = NSColorCache.rgba(s.accessoryColor)
-    out.u.paw = s.paws.map(NSColorCache.rgba) ?? .zero; out.u.chest = s.chest.map(NSColorCache.rgba) ?? .zero
+    out.u.paw = s.paws.map(NSColorCache.rgba) ?? .zero; out.u.chest = s.chest.map(NSColorCache.rgba) ?? .zero; out.u.bell = s.bell.map(NSColorCache.rgba) ?? .zero
     // The bib is a soft shape lying on the front of the neck, the chest and the tummy. Whatever it touches gets the chest's colour.
     let up = simd_normalize(pose.head - pose.chest), front = simd_normalize(V3(up.z, 0, -up.x) + V3(0.001, 0, 0))
     out.u.bib0 = SIMD4(proj(world(neckEnd + front * 13 * hs)), 9 * hs); out.u.bib1 = SIMD4(proj(world(pose.chest + front * cr)), cr * 0.86); out.u.bib2 = SIMD4(proj(world(pose.hip - dorsal * hr)), hr * 0.42)
