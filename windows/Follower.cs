@@ -24,7 +24,7 @@ sealed class Follower
     public double size = 1;             // points per rig unit
     public bool allowSleep = true;
     public Plaything toy = Plaything.none;      // what it plays with when nothing happens
-    double calm, playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
+    public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
     public double shrink = 1, idle, gap;
     public Act? cue;                    // set for the one frame where a move with a sound begins
     P2? last, trail, downAt;            // trail: dragged behind the pointer like a leash, so the cat faces where it is going

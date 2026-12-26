@@ -28,7 +28,8 @@ final class Follower {
     private var downAt: CGPoint?, dragging = false, scrollIdle: Double = 9
     private var reversals: [(at: Double, speed: Double)] = [], dirX: CGFloat = 0, runX: CGFloat = 0, runStart: Double = 0
     private var clock: Double = 0, cooldown: Double = 0, nextStretch = 14.0
-    private var calm: Double = 0, playFrom = 12.0, playFor = 15.0     // calm: no mouse and no keyboard
+    private(set) var calm: Double = 0
+    private var playFrom = 12.0, playFor = 15.0     // calm: no mouse and no keyboard
 
     func step(_ dt: Double, _ m: MouseSample) {
         clock += dt; cooldown -= dt; cue = nil

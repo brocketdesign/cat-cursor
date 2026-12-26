@@ -147,7 +147,7 @@ enum SelfTest {
             case ..<4: x.scroll = 5
             case ..<5.5: if abs(t - 4.4) < 0.009 { x.volume = 0.8 }
             case ..<7: x.p = CGPoint(x: c.x + 160 * sin(t * 25), y: c.y)
-            case ..<10: break
+            case ..<(CommandLine.arguments.contains("--long") ? 25 : 10): break       // "--long" also waits for the toy
             default: return nil
             }
             return x
