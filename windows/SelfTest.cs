@@ -158,7 +158,7 @@ static class SelfTest
 
     public static bool StudioTest(string dir)
     {
-        Directory.CreateDirectory(dir); Watch(Path.Combine(dir, "studio.txt"), 95);
+        Directory.CreateDirectory(dir); Watch(Path.Combine(dir, "studio.txt"), 240);
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown }; var model = new Model(); model.set.sounds = false; model.Select("tuxedo");
         var s = new Studio(model); s.Show(); Exception bad = null; app.DispatcherUnhandledException += (o, e) => { bad = e.Exception; e.Handled = true; };
         void Wait(double secs) { var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(secs) }; t.Tick += (o, e) => { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f); }

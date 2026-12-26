@@ -55,6 +55,8 @@ Move fast or click to see their powers: lightning, fire, ice, earthquakes, shado
 
 ## Your language
 
+![The language picker, where every language has its own meow](docs/languages.png)
+
 English, 简体中文, Français, 日本語 and Español. The app follows your computer, and the speech bubble at the top of its window changes it.
 
 Yours isn't there? Click the speech bubble, then **Create a language…**. You get a small text file to translate, and **Add a language…** puts it in the app right away. To share it with everyone, see [how to translate](Languages/README.md).

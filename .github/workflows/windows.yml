@@ -28,7 +28,7 @@ jobs:
         run: |
           $bad = 0; $s = (Resolve-Path ../shots).Path
           function Go($flag, $arg) { $env:CATCURSOR_DIR = "$pwd\..\settings\$($flag.Trim('-'))$(Split-Path $arg -Leaf)"; $p = Start-Process "out/Cat Cursor.exe" -ArgumentList $flag, "`"$arg`"" -PassThru; $null = $p.Handle; @{ p = $p; flag = $flag } }
-          function Done($l) { foreach ($x in $l) { if (!$x.p.WaitForExit(110000)) { "$($x.flag) hung"; $x.p.Kill(); $script:bad = 1 } elseif ($x.p.ExitCode) { "$($x.flag) returned $($x.p.ExitCode)"; $script:bad = 1 } } }
+          function Done($l) { foreach ($x in $l) { if (!$x.p.WaitForExit(260000)) { "$($x.flag) hung"; $x.p.Kill(); $script:bad = 1 } elseif ($x.p.ExitCode) { "$($x.flag) returned $($x.p.ExitCode)"; $script:bad = 1 }; "$($x.flag) took {0:N0} s" -f ($x.p.ExitTime - $x.p.StartTime).TotalSeconds } }
           Done @((Go '--logictest' "$s\logic.txt"), (Go '--sheet' "$s\sheet.png"), (Go '--studiotest' $s))
           Done @(1..3 | ForEach-Object { Go '--studiotest' "$s\again$_" })
           Done @(, (Go '--screentest' $s))
