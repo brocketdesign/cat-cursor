@@ -57,7 +57,7 @@ sealed class Overlay
     public Follower follower; public Yarn yarn;
     public volatile bool HasYarn;
     /// Self-test only: replaces the real mouse, and sees every finished frame.
-    public Func<double, MouseSample?> script; public Func<Hearing> hearing = Reach.Now; public Action<double, Surface, Follower> watch; public Action done;
+    public Func<double, MouseSample?> script; public Func<bool> fullscreen; public Func<Hearing> hearing = Reach.Now; public Action<double, Surface, Follower> watch; public Action done;
     public Exception failed;
 
     public Overlay(Model m) { model = m; }
@@ -80,7 +80,7 @@ sealed class Overlay
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
-            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
+            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, game = false, suspended = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
             {
@@ -98,9 +98,26 @@ sealed class Overlay
                     busy = known && (ci.cursor == SystemPointer.Starting || ci.cursor == SystemPointer.Wait);
                     var gt = new Native.GUITHREAD { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.GUITHREAD)) };
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
-                    away = script == null && Native.SHQueryUserNotificationState(out int q) == 0 && q == 3;       // a full-screen game
-                    var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
-                    if (!away) win.Raise();     // the taskbar comes forward whenever it is used
+                    game = script == null && (fullscreen != null ? fullscreen() : Fullscreen.Active());
+                    var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away = game || hears == Hearing.elsewhere;
+                    if (!away && !suspended) win.Raise();     // the taskbar comes forward whenever it is used
+                }
+                // Hide the actual topmost window, not just its pixels. While a game is
+                // foreground, don't raise it, animate the cat, or play sounds for game input.
+                if (game || (suspended && away))
+                {
+                    if (!suspended) { win.Show(false); SystemPointer.Restore(); pointer = "own"; suspended = true; }
+                    if (yarn.Present) yarn.Remove();
+                    HasYarn = false; fade = 0; raise = 0; typing = false; said = null;
+                    ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
+                    var input = new Native.LASTINPUT { size = 8 }; if (Native.GetLastInputInfo(ref input)) lastInput = input.time;
+                    Thread.Sleep(55); continue;
+                }
+                bool resume = suspended;
+                if (resume)
+                {
+                    suspended = false;
+                    follower = new Follower(); follower.jump(new P2(at.x / S + 60, -at.y / S + 30));
                 }
                 // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
                 // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
@@ -134,6 +151,7 @@ sealed class Overlay
                     win.Present(left, bottom - h, fade * model.set.opacity); watch?.Invoke(scripted, c, follower);
                 }
                 else win.Present(left, bottom - h, 0);
+                if (resume) { win.Show(true); win.Raise(); }
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
