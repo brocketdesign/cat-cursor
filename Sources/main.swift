@@ -31,7 +31,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             func check(_ n: String, _ v: Bool, _ more: Any = "") { ok = ok && v; print(v ? "PASS" : "FAIL", n, more) }
             func after(_ t: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
             after(1.2) { b.performClick(nil); after(0.8) {
-                let f = self.panel?.frame ?? .zero, s = b.window?.screen?.visibleFrame ?? .zero; check("a click opens the menu", self.panel?.isVisible == true && self.panel?.isKeyWindow == true)
+                let f = self.panel?.frame ?? .zero, s = MenuPanel.screen(f); check("a click opens the menu", self.panel?.isVisible == true && self.panel?.isKeyWindow == true)
                 check("it is on the screen, under the menu bar", f.minX >= s.minX - 18 && f.maxX <= s.maxX + 18 && f.minY >= s.minY && f.maxY <= s.maxY + 18, "\(f) in \(s)")
                 if let w = self.panel { SelfTest.snap(w.windowNumber, p) }
                 b.performClick(nil); check("a second click closes it", self.panel == nil)

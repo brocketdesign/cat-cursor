@@ -321,8 +321,9 @@ extension NSColor { var luma: CGFloat { let c = usingColorSpace(.sRGB) ?? self; 
 final class MenuPanel: NSPanel {
     private var eyes: [Any] = [], gone: (() -> Void)?
     override var canBecomeKey: Bool { true }
+    static func screen(_ r: CGRect) -> CGRect { (NSScreen.screens.first { $0.frame.contains(CGPoint(x: r.midX, y: r.midY)) } ?? NSScreen.main)?.visibleFrame ?? .zero }
     init<V: View>(_ v: V, under b: NSStatusBarButton, gone: @escaping () -> Void) {
-        let h = NSHostingView(rootView: v), z = h.fittingSize, at = b.window?.convertToScreen(b.convert(b.bounds, to: nil)) ?? .zero, s = (b.window?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        let h = NSHostingView(rootView: v), z = h.fittingSize, at = b.window?.convertToScreen(b.convert(b.bounds, to: nil)) ?? .zero, s = MenuPanel.screen(at)
         super.init(contentRect: CGRect(x: max(s.minX - 8, min(s.maxX - z.width + 8, at.midX - z.width / 2)), y: at.minY - z.height + CatMenu.edge - 3, width: z.width, height: z.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         self.gone = gone; contentView = h; isOpaque = false; backgroundColor = .clear; hasShadow = false; level = .popUpMenu; isReleasedWhenClosed = false; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
