@@ -181,8 +181,9 @@ struct Swatches: View {
             Text(label).font(.system(size: 12.5, weight: .semibold))
             HStack(spacing: 4) {
                 ZStack {
-                    Circle().fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center)); Circle().fill(Color.hex(hex)).padding(5).overlay(Circle().stroke(.white, lineWidth: 1.5).padding(5))
-                    ColorPicker(L("edit.anyColour"), selection: Binding(get: { Color.hex(hex) }, set: { hex = NSColor($0).hex }), supportsOpacity: false).labelsHidden().scaleEffect(0.7).opacity(0.02)
+                    // The real picker sits underneath: when it is nearly see-through, SwiftUI stops giving it clicks.
+                    ColorPicker(L("edit.anyColour"), selection: Binding(get: { Color.hex(hex) }, set: { hex = NSColor($0).hex }), supportsOpacity: false).labelsHidden().scaleEffect(0.7)
+                    Group { Circle().fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center)); Circle().fill(Color.hex(hex)).padding(5).overlay(Circle().stroke(.white, lineWidth: 1.5).padding(5)) }.allowsHitTesting(false)
                 }.frame(width: 27, height: 27).clipShape(Circle()).help(L("edit.anyColour"))
                 ForEach(Self.all, id: \.self) { h in
                     let on = h.caseInsensitiveCompare(hex) == .orderedSame

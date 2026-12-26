@@ -7,7 +7,7 @@ import simd
 enum SelfTest {
     /// Runs the follower without any window and checks each reaction.
     static func logic() -> Bool {
-        var ok = true
+        _ = NSApplication.shared; var ok = true       // windows and menu bar items need it
         func check(_ n: String, _ b: Bool, _ note: String = "") { print(b ? "PASS" : "FAIL", n, note); ok = ok && b }
         func run(_ secs: Double, _ f: Follower, _ g: (Double, Int) -> MouseSample) -> Set<Act> { var s = Set<Act>(); for i in 0..<Int(secs * 60) { f.step(1 / 60, g(Double(i) / 60, i)); s.insert(f.anim.act) }; return s }
         func at(_ x: CGFloat, _ y: CGFloat) -> MouseSample { var m = MouseSample(); m.p = CGPoint(x: x, y: y); return m }
@@ -120,6 +120,11 @@ enum SelfTest {
             }
             Lang.use("en")
         }
+        // The rainbow circle: a click in its middle must reach the system's colour well
+        let dye = NSHostingView(rootView: Swatches(label: "", look: .yarn, hex: .constant("D8382E"))), rack = NSWindow(contentRect: CGRect(origin: .zero, size: dye.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false)
+        rack.isReleasedWhenClosed = false; rack.contentView = dye; dye.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        func well(_ v: NSView) -> NSView? { v is NSColorWell ? v : v.subviews.lazy.compactMap(well).first }
+        let pot = well(dye); check("any colour can be clicked", pot.map { dye.hitTest($0.convert(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY), to: dye.superview)) === $0 } ?? false)
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#
