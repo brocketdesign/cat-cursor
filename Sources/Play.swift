@@ -321,10 +321,16 @@ extension NSColor { var luma: CGFloat { let c = usingColorSpace(.sRGB) ?? self; 
 final class MenuPanel: NSPanel {
     private var eyes: [Any] = [], gone: (() -> Void)?
     override var canBecomeKey: Bool { true }
-    static func screen(_ r: CGRect) -> CGRect { (NSScreen.screens.first { $0.frame.contains(CGPoint(x: r.midX, y: r.midY)) } ?? NSScreen.main)?.visibleFrame ?? .zero }
+    private static func holding(_ p: CGPoint) -> NSScreen? { NSScreen.screens.first { $0.frame.contains(p) } }
+    static func screen(_ r: CGRect) -> CGRect { (holding(CGPoint(x: r.midX, y: r.midY)) ?? NSScreen.main)?.visibleFrame ?? .zero }
+    /// Where the icon is. macOS sometimes says it is off the screen; then it is where the mouse just clicked.
+    private static func place(_ b: NSStatusBarButton) -> CGRect {
+        let r = b.window?.convertToScreen(b.convert(b.bounds, to: nil)) ?? .zero; if holding(CGPoint(x: r.midX, y: r.midY)) != nil { return r }
+        let m = NSEvent.mouseLocation, s = (holding(m) ?? NSScreen.main)?.visibleFrame ?? .zero; return CGRect(x: m.x - 14, y: s.maxY, width: 28, height: 24)
+    }
     init<V: View>(_ v: V, under b: NSStatusBarButton, gone: @escaping () -> Void) {
-        let h = NSHostingView(rootView: v), z = h.fittingSize, at = b.window?.convertToScreen(b.convert(b.bounds, to: nil)) ?? .zero, s = MenuPanel.screen(at)
-        super.init(contentRect: CGRect(x: max(s.minX - 8, min(s.maxX - z.width + 8, at.midX - z.width / 2)), y: at.minY - z.height + CatMenu.edge - 3, width: z.width, height: z.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let h = NSHostingView(rootView: v), z = h.fittingSize, at = MenuPanel.place(b), s = MenuPanel.screen(at)
+        super.init(contentRect: CGRect(x: max(s.minX - 8, min(s.maxX - z.width + 8, at.midX - z.width / 2)), y: min(at.minY, s.maxY) - z.height + CatMenu.edge - 3, width: z.width, height: z.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         self.gone = gone; contentView = h; isOpaque = false; backgroundColor = .clear; hasShadow = false; level = .popUpMenu; isReleasedWhenClosed = false; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
         if let m = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in if !at.contains(NSEvent.mouseLocation) { self?.close() } }) { eyes.append(m) }
