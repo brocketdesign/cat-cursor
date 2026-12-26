@@ -33,6 +33,10 @@ The app asks for no permissions and never goes online. On a Mac, to turn the cat
 
 Clicks, scrolling, purring and dizzy falls have soft sound effects, and each animal has its own voice. Turn them on or off in the app's icon menu, or set the volume in the **Cursor** tab.
 
+On Windows, choose a **Voice** in the **Cursor** tab and click **Play** to try it. **Character** follows the current style. Pick a voice to keep it across styles, or choose **Silent** to mute Talk and volume changes while keeping other sound effects.
+
+Uncheck **Scroll sound** to keep the rolling animation without the sound.
+
 It also has a ball of yarn you can throw around the screen (in the same menu).
 
 ## 12 characters
@@ -68,6 +72,8 @@ Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or 
 
 The Windows version is in `windows/` (C#, no extra packages). `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
 
-On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
+On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes the shared sound effects and music.
+
+The optional Windows meows in `windows/Voices/` are edited [CC0](https://creativecommons.org/publicdomain/zero/1.0/) recordings: Natural and Soft come from [NoTrip by Heismark](https://commons.wikimedia.org/wiki/File:NoTrip.ogg), and Playful from [Meow of a Siamese cat by freemaster2](https://commons.wikimedia.org/wiki/File:Meow_of_a_Siamese_cat_-_freemaster2.wav).
 
 Inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899). All code and drawings here were made from scratch.

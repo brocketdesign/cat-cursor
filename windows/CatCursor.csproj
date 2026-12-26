@@ -26,5 +26,6 @@
     <Reference Include="WindowsFormsIntegration" />
     <EmbeddedResource Include="cat.hlsl" LogicalName="cat.hlsl" />
     <EmbeddedResource Include="..\Sounds\*.wav" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Voices\*.wav" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -255,15 +255,37 @@ sealed class Studio : Window
 
     void CursorForm()
     {
-        var c = model.set; Slider vol = null; CheckBox dot = null;
+        var c = model.set; CheckBox dot = null;
         Slider Level(string t, double lo, double hi, Func<double> get, Action<double> put) { var b = new Slider { Minimum = lo, Maximum = hi, SmallChange = (hi - lo) / 50, LargeChange = (hi - lo) / 10 }; b.ValueChanged += (o, e) => { if (!filling) { put(b.Value); model.SaveSoon(); } }; updates.Add(s => b.Value = get()); Row(t, b, 66); return b; }
         void Line() => side.Children.Add(new Border { Height = 1, Background = B("DEDEDC"), Margin = new Thickness(0, 4, 0, 12) });
         Level("Size", 36, 150, () => c.size, v => c.size = v); Level("Opacity", 0.3, 1, () => c.opacity, v => c.opacity = v); Line();
         Check("Hide the normal arrow", () => c.hidePointer, v => { c.hidePointer = v; dot.IsEnabled = v; model.SaveSoon(); });
         dot = Check("Show a dot where you click", () => c.showDot, v => { c.showDot = v; model.SaveSoon(); }); dot.IsEnabled = c.hidePointer;
         Check("Step aside while I type", () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); }); Check("Nap when I'm away", () => c.naps, v => { c.naps = v; model.SaveSoon(); }); Line();
-        Check("Sound effects", () => c.sounds, v => { c.sounds = v; vol.IsEnabled = v; model.SaveSoon(); model.Sound(Act.meow); });
-        vol = Level("Volume", 0.05, 1, () => c.soundVolume, v => { c.soundVolume = v; model.Sound(Act.meow); }); vol.IsEnabled = c.sounds; Line();
+        Check("Sound effects", () => c.sounds, model.SetSounds);
+        var vol = Level("Volume", 0.05, 1, () => c.soundVolume, v => { c.soundVolume = v; model.Sound(Act.meow); });
+        var scroll = Check("Scroll sound", () => c.scrollSound, v => { c.scrollSound = v; model.SaveSoon(); });
+        var voice = new ComboBox { ItemsSource = Sounds.Voices.Select(v => v.label).ToArray(), Padding = new Thickness(6, 3, 4, 3) };
+        AutomationProperties.SetName(voice, "Voice");
+        var preview = Pill("Play", () => { Play(Act.meow); model.Sound(Act.meow); });
+        preview.Background = B("E4E4E2"); preview.Margin = new Thickness(6, 0, 0, 0);
+        AutomationProperties.SetName(preview, "Play voice");
+        var row = new DockPanel(); DockPanel.SetDock(preview, Dock.Right); row.Children.Add(preview); row.Children.Add(voice);
+        Row("Voice", row, 66);
+        voice.SelectionChanged += (o, e) =>
+        {
+            if (filling || voice.SelectedIndex < 0) return;
+            c.voice = Sounds.Voices[voice.SelectedIndex].id;
+            preview.IsEnabled = c.voice != "off";
+            model.SaveSoon();
+        };
+        updates.Add(s =>
+        {
+            row.IsEnabled = vol.IsEnabled = scroll.IsEnabled = c.sounds;
+            voice.SelectedIndex = Sounds.VoiceIndex(c.voice);
+            preview.IsEnabled = c.voice != "off";
+        });
+        Note("Voice applies to Talk and the volume keys. Choose Character to follow the current style."); Line();
         Check("Open when I sign in", () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, "Windows didn't allow that: " + e.Message, "Cat Cursor"); } Fill(); }); Line();
         Head("What it reacts to");
         Note("Click: taps with a paw\nDrag: pulls with both paws\nScroll: rolls up\nVolume keys: talks\nGentle shake: purrs\nHard shake: gets dizzy\nAn app opening: waits with you\nLeft alone: sits, then sleeps");

@@ -1,23 +1,35 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-/// Short sounds for what the cat does. The files are made by promo/sound.py and live inside the .exe.
+/// Short sounds for what the cat does. The files live inside the .exe.
 static class Sounds
 {
-    public static readonly string[] Names = new[] { "tap", "tap2", "roll", "purr", "fall" }.Concat(Enum.GetNames(typeof(Animal)).Select(a => "voice-" + a)).ToArray();
-    static string Name(Act a, Animal n)
+    // Store the id, so adding or reordering voices doesn't change anyone's choice.
+    public static readonly (string id, string label)[] Voices = {
+        ("auto", "Character"), ("voice-natural", "Natural meow"), ("voice-soft", "Soft meow"),
+        ("voice-playful", "Playful meow"), ("voice-cat", "Original meow"), ("voice-fox", "Fox"),
+        ("voice-bunny", "Bunny"), ("voice-bear", "Bear"), ("voice-dog", "Dog"), ("voice-picture", "Pop"),
+        ("off", "Silent")
+    };
+    public static int VoiceIndex(string id) => Math.Max(0, Array.FindIndex(Voices, v => v.id == id));
+    static readonly string[] Names = new[] { "tap", "tap2", "roll", "purr", "fall" }.Concat(Voices.Select(v => v.id).Where(id => id.StartsWith("voice-"))).ToArray();
+    public static string Name(Act a, Animal n, string voice)
     {
         switch (a)
         {
             case Act.leftPaw: case Act.bothPaws: return "tap";
             case Act.rightPaw: return "tap2";
             case Act.roll: case Act.purr: case Act.fall: return a.ToString();
-            case Act.meow: return "voice-" + n;
+            case Act.meow:
+                var id = Voices[VoiceIndex(voice)].id;
+                if (id == "auto") return "voice-" + n;
+                return id == "off" ? null : id;
             default: return null;
         }
     }
@@ -32,8 +44,10 @@ static class Sounds
 
     sealed class Wave { public Format f; public short[] samples; }
     static readonly Dictionary<string, Wave> cache = new Dictionary<string, Wave>();
-    static readonly Dictionary<string, DateTime> began = new Dictionary<string, DateTime>();
+    static readonly Stopwatch clock = Stopwatch.StartNew();
+    static readonly Dictionary<string, TimeSpan> began = new Dictionary<string, TimeSpan>();
     static int playing;
+    static bool speaking;
 
     static Wave Load(string n)
     {
@@ -54,16 +68,28 @@ static class Sounds
             }
         }
     }
-    public static void Play(Act a, Animal animal, double volume)
+    public static void Play(Act a, Animal animal, double volume, string voice)
     {
-        var n = Name(a, animal); if (n == null) return;
+        var n = Name(a, animal, voice); if (n == null) return;
+        bool talk = a == Act.meow;
         lock (began)    // holding a volume key must not stutter
         {
-            if (!n.StartsWith("tap") && began.TryGetValue(n, out var t) && (DateTime.UtcNow - t).TotalSeconds < 0.45) return;
+            var now = clock.Elapsed;
+            bool recent = began.TryGetValue(n, out var t) && (now - t).TotalSeconds < 0.45;
+            if ((talk && speaking) || (recent && !n.StartsWith("tap")))
+            {
+                if (talk) began[n] = now;   // wait for a pause in the volume changes
+                return;
+            }
             if (playing >= 6) return;
-            began[n] = DateTime.UtcNow; playing++;
+            began[n] = now; playing++;
+            if (talk) speaking = true;
         }
-        ThreadPool.QueueUserWorkItem(_ => { try { Out(n, volume); } finally { lock (began) playing--; } });      // waking the speakers must never stall the cat
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try { Out(n, volume); }
+            finally { lock (began) { playing--; if (talk) speaking = false; } }
+        });
     }
     static bool Out(string n, double volume)
     {

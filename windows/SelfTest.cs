@@ -54,12 +54,24 @@ static class SelfTest
         Check("one sound per volume change", Cues(1, (t, i) => Still500((n, b) => b.m.volume = n == 1 ? 0.5f : (float?)null, i)).SequenceEqual(new[] { Act.meow }));
         Check("hard shake sounds once", Cues(1.6, (t, i) => At(500 + 150 * Math.Sin(t * 2 * Math.PI * 4), 500)).SequenceEqual(new[] { Act.fall })); Check("moving and resting are silent", Cues(60, (t, i) => At(500 + Math.Min(400, 300 * t), 500)).Count == 0);
         var broken = Sounds.Broken(); Check("every sound is there", broken.Length == 0, string.Join(" ", broken));
+        string Voice(string id, Animal animal = Animal.cat) => Sounds.Name(Act.meow, animal, id);
+        Check("character voice follows the animal", Enum.GetValues(typeof(Animal)).Cast<Animal>().All(n => Voice("auto", n) == "voice-" + n));
+        Check("missing or unknown voice follows the animal", Voice(null) == "voice-cat" && Voice("unknown", Animal.fox) == "voice-fox");
+        Check("a chosen voice stays across styles", Voice("voice-natural") == "voice-natural" && Voice("voice-natural", Animal.bear) == "voice-natural");
+        Check("silent only mutes the voice", Voice("off") == null && Sounds.Name(Act.leftPaw, Animal.cat, "off") == "tap" && Sounds.Name(Act.roll, Animal.dog, "off") == "roll");
         f = Fresh(); Go(0.6, f, (t, i) => At(900, 500)); Go(1.5, f, (t, i) => At(900, 500)); Check("turns back to face you", M.abs(M.wrapAngle(f.anim.heading + 0.8f)) < 0.1f, f.anim.heading);
         var js = new System.Web.Script.Serialization.JavaScriptSerializer(); int lost = 0;
+        var oldSettings = js.Deserialize<Settings>("{\"sounds\":true}");
+        Check("scroll sound defaults on for existing settings", oldSettings.AllowsSound(Act.roll));
+        oldSettings.scrollSound = false;
+        Check("muting scroll keeps clicks and voices", !oldSettings.AllowsSound(Act.roll) && oldSettings.AllowsSound(Act.leftPaw) && oldSettings.AllowsSound(Act.meow));
         for (int i = 0; i < 200; i++) { var r = Style.Surprise(); if (Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(r.ToJson()))).Key != r.Key) lost++; } Check("styles survive saving", lost == 0, lost);
         var mac = Style.FromJson(js.Deserialize<Dictionary<string, object>>("{\"id\":\"X\",\"name\":\"From a Mac\",\"animal\":\"fox\",\"pattern\":2,\"accessory\":\"bow\",\"fluff\":2.4000000953674316,\"nose\":true,\"emoji\":\"\U0001F438\"}")); Check("opens a style made on a Mac", mac.animal == Animal.fox && mac.pattern == Pattern.tuxedo && mac.accessory == Accessory.bow && mac.nose);
         var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
-        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
+        a1.set.voice = "voice-natural"; a1.set.scrollSound = false; a1.Save(); var b1 = new Model();
+        Check("scroll sound choice survives a restart", !b1.set.scrollSound);
+        Check("voice survives a restart with sound effects off", b1.set.voice == "voice-natural" && !b1.set.sounds);
+        Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin);
         File.WriteAllText(path, log.ToString()); return ok;
     }
