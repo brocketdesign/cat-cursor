@@ -64,6 +64,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float f = dot(hv, vF), l = dot(hv, vL), uu = dot(hv, vU);
     bool isHead = part == 2 || part == 12;
 
+    float3 at3 = float3(p, best < -9e3 ? mix(w.a.z, w.b.z, wt) : best);         // the point on the coat, in space
     float3 col = u.fur.rgb; float m = 0;
     if (part <= 9 || part == 12) {
         if (pat == 1) {
@@ -114,17 +115,20 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             if (part == 8 && pat == 7) m = 1;
         }
         if (u.chest.w > 0 && pat == 2 && part <= 1) m = 0;                      // the bib takes the place of a tuxedo's shirt
+        bool leg = part == 4 || part == 6; if (u.paw.w > 0 && pat == 2 && leg) m = 0;   // own paws take the place of its socks, and of a hero's boots
         col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
         if (u.chest.w > 0 && part <= 6 && part != 2) {                         // the bib, over the legs too where they cross it
-            float3 at3 = float3(p, best < -9e3 ? mix(w.a.z, w.b.z, wt) : best);
             col = mix(col, u.chest.rgb, cover(smin(cone3(at3, u.bib0, u.bib1), cone3(at3, u.bib1, u.bib2), 6), aa * 1.5));
         }
         if (pat >= 6) {                                                        // boots and belt in the cape's colour
-            float ac = part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
+            float ac = part == 7 ? 1.0 : leg && u.paw.w == 0 ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
             col = mix(col, u.acc.rgb, ac);
         }
         if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;                       // fox socks
-        if (u.paw.w > 0) col = mix(col, u.paw.rgb, part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.72, .76, T) : 0.0);   // paws, with a short sock
+        if (u.paw.w > 0 && part >= 3 && part <= 7) {                           // paws: a rounded edge just above each foot
+            float d = 1e3; for (int i = 0; i < n; i++) if (int(pr[i].info.x) == 7) d = min(d, cone3(at3, float4(pr[i].a), float4(pr[i].b)));
+            col = mix(col, u.paw.rgb, part == 7 ? 1.0 : cover(d - .35, aa * 1.5));
+        }
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
