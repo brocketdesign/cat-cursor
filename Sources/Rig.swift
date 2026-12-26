@@ -99,11 +99,11 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(H(-2, side * 13, 12), 6, H(-3 - 6 * back, side * 20, 6), 7.5 * e, .ear, k: 3, up: F, t1: 0.5, side: side)
             add(H(-3 - 6 * back, side * 20, 6), 7.5 * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, .ear, k: 2, up: F, t0: 0.5, side: side)
         default:
-            // Two bones, wide in the middle, for a leaf shape instead of a spike. Ears bigger than any built-in one also get wider and lean apart.
-            let big = max(0, e - 1.05), tall = (24 - 6 * back) * (e - big * 0.2) * (1 - pose.tuck * 0.55)
-            let mid = H(-2.5 - 4 * back, side * (11 + 2 * back + 5 * big), 9 + tall * 0.5), tip = H(-4 - 11 * back, side * (13 + 6 * back + 13 * big), 9 + tall)
-            add(H(-2, side * (9 + 2 * big), 7), 10.5 + 4 * big, mid, 6.9 + 6 * big, .ear, k: 6, up: F, t0: 0, t1: 0.5, side: side)
-            add(mid, 6.9 + 6 * big, tip, 1.5 + pose.tuck * 3 + big, .ear, k: 5, up: F, t0: 0.5, t1: 1, side: side)
+            // Two bones, wide in the middle, for a leaf shape instead of a spike. Ears bigger than any built-in one mostly get wider and tilt outwards, or they would be horns.
+            let big = max(0, e - 1.05), wide = 6.9 + 9 * big, tall = (24 - 6 * back) * (e - 0.7 * big) * (1 - pose.tuck * 0.55)
+            let mid = H(-2.5 - 4 * back, side * (11 + 2 * back + 9 * big), 9 + tall * 0.5), tip = H(-4 - 11 * back, side * (13 + 6 * back + 24 * big), 9 + tall)
+            add(H(-2, side * (9 + 3 * big), 7), 10.5 + 6 * big, mid, wide, .ear, k: 6, up: F, t0: 0, t1: 0.5, side: side)
+            add(mid, wide, tip, 1.5 + pose.tuck * 3 + 2 * big, .ear, k: 5, up: F, t0: 0.5, t1: 1, side: side)
         }
     }
 
