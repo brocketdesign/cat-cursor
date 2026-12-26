@@ -3,6 +3,7 @@ import AppKit
 /// Hand-drawn extras around the character: speech bubble, Zzz, hearts, stars, tap marks.
 enum Effects {
     static func active(_ a: Animator) -> Bool {
+        if a.toyShow > 0.02 { return true }
         switch a.act {
         case .leftPaw, .rightPaw, .bothPaws, .sleep, .meow, .purr, .fall: return true
         default: return false
@@ -13,6 +14,7 @@ enum Effects {
         let t = CGFloat(a.t), head = CGPoint(x: CGFloat(f.head.x), y: CGFloat(f.head.y)), top = CGFloat(f.earTop.y)
         let accent = NSColor(hex: s.accent), white = NSColor(hex: "FAFAF7")
         c.setLineCap(.round); c.setLineJoin(.round)
+        if a.toyShow > 0.02 { Plaything.draw(c, a) }
         switch a.act {
         case .leftPaw, .rightPaw, .bothPaws:
             let k = (t - 0.09) / 0.3

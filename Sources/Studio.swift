@@ -1,15 +1,14 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-private let gold = Color(nsColor: NSColor(hex: "E5B437")), page = Color(nsColor: NSColor(hex: "E8E8E8")), card = Color(nsColor: NSColor(hex: "F5F5F3"))
-
 struct Pill: ButtonStyle {
-    var on = false, fill = card
+    let look: Look
+    var on = false, fill: Color? = nil
     func makeBody(configuration c: Configuration) -> some View {
         c.label.font(.system(size: 12, weight: on ? .semibold : .medium)).lineLimit(1).fixedSize()
             .padding(.horizontal, 12).frame(height: 28)
-            .background(Capsule().fill(on ? gold : (c.isPressed ? Color.black.opacity(0.12) : fill)))
-            .foregroundStyle(.black).contentShape(Capsule())
+            .background(Capsule().fill(on ? look.accent : (fill ?? look.card))).overlay(Capsule().fill(.black.opacity(c.isPressed ? 0.12 : 0)))
+            .foregroundStyle(on ? look.ink : .black).contentShape(Capsule())
     }
 }
 
@@ -19,10 +18,11 @@ final class Stage: ObservableObject {
     @Published var act = Act.idle
     @Published var bones = false
     var cue: Act?
+    var toys = Plaything.yarn
     static weak var shown: Stage?          // for filming the window
     init() { Stage.shown = self }
     var gait: Float { act == .run ? 2.7 : 1.5 }
-    func play(_ a: Act) { act = a; cue = a; anim.play(a, restart: true) }
+    func play(_ a: Act) { act = a; cue = a; if a == .play { anim.toys = toys };  anim.play(a, restart: true) }
 }
 
 struct StageView: NSViewRepresentable {
@@ -97,7 +97,7 @@ struct Studio: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(nsImage: Still.badge(model.current, px: 72).map { NSImage(cgImage: $0, size: NSSize(width: 36, height: 36)) } ?? NSImage()).accessibilityHidden(true)
+                Image(nsImage: Still.badge(model.current, px: 72, look: model.look).map { NSImage(cgImage: $0, size: NSSize(width: 36, height: 36)) } ?? NSImage()).accessibilityHidden(true)
                 Text("Cat Cursor").font(.system(size: 17, weight: .bold))
                 Spacer()
                 looks; languages
@@ -113,11 +113,11 @@ struct Studio: View {
                             StageView(stage: stage, model: model).frame(width: 436, height: 400).offset(y: -20)
                         }.frame(maxWidth: .infinity).frame(height: 326).clipped()
                         HStack(spacing: 6) {
-                            Text(L("stage.turn")).font(.system(size: 11)).foregroundStyle(.secondary)
-                            Button(L("stage.bones")) { stage.bones.toggle() }.buttonStyle(Pill(on: stage.bones)).disabled(model.current.animal == .picture)
+                            Text(L("stage.turn")).font(.system(size: 11)).foregroundStyle(model.look.soft)
+                            Button(L("stage.bones")) { stage.bones.toggle() }.buttonStyle(Pill(look: model.look, on: stage.bones)).disabled(model.current.animal == .picture)
                         }
                     }
-                    Flow { ForEach(Act.allCases) { a in Button(a.label) { stage.play(a); model.sound(a) }.buttonStyle(Pill(on: stage.act == a)) } }
+                    Flow { ForEach(Act.allCases) { a in Button(a.label) { stage.toys = model.toy; stage.play(a); model.sound(a) }.buttonStyle(Pill(look: model.look, on: stage.act == a)) } }
                 }.frame(maxWidth: .infinity)
 
                 Settings(model: model, tab: $tab).frame(width: 330)
@@ -125,7 +125,8 @@ struct Studio: View {
 
             gallery.padding(.top, 12)
         }
-        .frame(minWidth: 860, minHeight: 690).background(page).preferredColorScheme(.light).tint(gold)
+        .frame(minWidth: 860, minHeight: 690).background(model.look.page).preferredColorScheme(.light).tint(model.look.accent)
+        .onChange(of: model.toy) { _, n in if n != .none { stage.toys = n; stage.play(.play) } }      // show it at once
         .confirmationDialog(L("delete.ask", ["name": confirmDelete?.name ?? ""]), isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
             Button(L("delete.title"), role: .destructive) { if let s = confirmDelete { model.remove(s) }; confirmDelete = nil }
         } message: { Text(L("delete.warning")) }
@@ -158,9 +159,9 @@ struct Studio: View {
             HStack(spacing: 8) {
                 Text(L("gallery.title")).font(.system(size: 13, weight: .bold))
                 Spacer()
-                Button(L("gallery.surprise")) { model.add(.random()) }.buttonStyle(Pill())
-                Button(L("gallery.copy")) { model.duplicate() }.buttonStyle(Pill())
-                if !model.current.isBuiltin { Button(L("gallery.delete")) { confirmDelete = model.current }.buttonStyle(Pill()) }
+                Button(L("gallery.surprise")) { model.add(.random()) }.buttonStyle(Pill(look: model.look))
+                Button(L("gallery.copy")) { model.duplicate() }.buttonStyle(Pill(look: model.look))
+                if !model.current.isBuiltin { Button(L("gallery.delete")) { confirmDelete = model.current }.buttonStyle(Pill(look: model.look)) }
             }.padding(.horizontal, 20)
             ScrollViewReader { sc in
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -169,9 +170,9 @@ struct Studio: View {
                             Button { model.selected = s.id } label: {
                                 VStack(spacing: 2) {
                                     Image(nsImage: Thumbs.image(s)).frame(width: 78, height: 72)
-                                    Text(s.title).font(.system(size: 11, weight: s.id == model.selected ? .bold : .regular)).lineLimit(1).frame(width: 78)
+                                    Text(s.title).font(.system(size: 11, weight: s.id == model.selected ? .bold : .regular)).lineLimit(1).frame(width: 78).foregroundStyle(s.id == model.selected ? model.look.ink : .black)
                                 }.padding(.vertical, 6).padding(.horizontal, 4)
-                                .background(RoundedRectangle(cornerRadius: 12).fill(s.id == model.selected ? gold.opacity(0.45) : card)).contentShape(Rectangle())
+                                .background(RoundedRectangle(cornerRadius: 12).fill(s.id == model.selected ? model.look.accent : model.look.card)).contentShape(Rectangle())
                             }.buttonStyle(.plain).id(s.id).accessibilityLabel(s.title).accessibilityAddTraits(s.id == model.selected ? .isSelected : [])
                         }
                     }.padding(.horizontal, 20).padding(.bottom, 16)
@@ -234,8 +235,8 @@ struct StyleEditor: View {
                 }
                 tiles(L("edit.character"), Animal.allCases, s.animal, \.label, { $0.animal = $1; if $1 == .picture, $0.imageFile == nil, $0.emoji.isEmpty { $0.emoji = "🐸" } }) { let old = $0.animal; if $0.word == old.word { $0.word = $1.word }; $0.animal = $1; if $1 == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 } }
                 if pic {
-                    HStack(alignment: .bottom) { field(L("edit.emoji"), Binding(get: { s.emoji }, set: { v in model.edit { $0.emoji = v.last.map(String.init) ?? ""; $0.imageFile = nil } }), "🐸").frame(width: 90); Button(L("edit.emojiList")) { NSApp.orderFrontCharacterPalette(nil) }.buttonStyle(Pill()) }
-                    Button(L("edit.ownPicture")) { model.choosePicture() }.buttonStyle(Pill(fill: .black.opacity(0.08)))
+                    HStack(alignment: .bottom) { field(L("edit.emoji"), Binding(get: { s.emoji }, set: { v in model.edit { $0.emoji = v.last.map(String.init) ?? ""; $0.imageFile = nil } }), "🐸").frame(width: 90); Button(L("edit.emojiList")) { NSApp.orderFrontCharacterPalette(nil) }.buttonStyle(Pill(look: model.look)) }
+                    Button(L("edit.ownPicture")) { model.choosePicture() }.buttonStyle(Pill(look: model.look, fill: .black.opacity(0.08)))
                 } else {
                     tiles(L("edit.pattern"), Pattern.allCases, s.pattern, \.label, { $0.pattern = $1 }) { $0.pattern = $1 }
                     color(L("edit.mainColour"), \.fur)
@@ -274,6 +275,10 @@ struct CursorSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             slider("cursor.size", .size, $model.size, 36...150); slider("cursor.opacity", .opacity, $model.opacity, 0.3...1)
+            Divider()
+            Tiles(label: L("toy.title"), look: model.look, tint: model.look.accent, items: Plaything.allCases.map { k in .init(id: k.rawValue, label: k.label, picture: Plaything.picture(k, 46), on: k == model.toy, pick: { model.toy = k }) }, across: 3)
+            Text(L("toy.note")).font(.system(size: 11.5)).foregroundStyle(.black.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
+            Divider()
             toggle("cursor.hideArrow", $model.hidePointer)
             toggle("cursor.dot", $model.showDot).disabled(!model.hidePointer)
             toggle("cursor.typing", $model.hideTyping); toggle("cursor.naps", $model.naps)

@@ -116,6 +116,7 @@ final class Overlay: NSObject {
         m.leftClicks = Int(c[0] &- counts[0]); m.rightClicks = Int(c[1] &- counts[1]); m.otherClicks = Int(c[2] &- counts[2]); counts = c
         m.scroll = scroll; scroll = 0; m.volume = volumeEvent; volumeEvent = nil
         m.busy = CACurrentMediaTime() < busyUntil; m.small = menuOpen
+        m.typed = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown) != keys
         return m
     }
 
@@ -151,7 +152,7 @@ final class Overlay: NSObject {
 
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
-        follower.size = k; follower.allowSleep = model.naps
+        follower.size = k; follower.allowSleep = model.naps; follower.toy = model.toy
         let wasP = follower.pos
         follower.step(dt, m)
         if script == nil, let c = follower.cue { model.sound(c) }
@@ -180,7 +181,7 @@ final class Overlay: NSObject {
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
         // Napping costs next to nothing: drop the frame rate when little is happening.
-        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing
+        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing && follower.anim.act != .play
         let want: Float = follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : 60)
         if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
     }
@@ -206,6 +207,7 @@ final class Yarn: NSObject {
         win?.orderFrontRegardless(); place()
     }
     func remove() { win?.orderOut(nil); win = nil; view = nil }
+    func recolor() { view?.needsDisplay = true }
     func grab() { grabbed = true; v = .zero }
     private func place() { win?.setFrameOrigin(CGPoint(x: c.x - 32, y: c.y - 32)) }
 
@@ -240,7 +242,7 @@ final class YarnView: NSView {
     override func mouseDown(with e: NSEvent) { owner?.grab() }
     override func rightMouseDown(with e: NSEvent) { owner?.remove() }
     override func draw(_ d: NSRect) {
-        let c = NSGraphicsContext.current!.cgContext, r: CGFloat = 16, gold = NSColor(hex: "E5B437").cgColor, dark = NSColor(hex: "B98A1E").cgColor
+        let c = NSGraphicsContext.current!.cgContext, r: CGFloat = 16, gold = NSColor(hex: Look.now.accentHex).cgColor, dark = NSColor(hex: Look.now == .yarn ? "8E2239" : "B98A1E").cgColor
         c.setFillColor(NSColor(white: 0, alpha: 0.14).cgColor); c.fillEllipse(in: CGRect(x: 20, y: 11, width: 34, height: 11))
         let tail = CGMutablePath(); tail.move(to: CGPoint(x: 38, y: 18)); tail.addCurve(to: CGPoint(x: 61, y: 15), control1: CGPoint(x: 48, y: 8), control2: CGPoint(x: 52, y: 22))
         c.setLineCap(.round)

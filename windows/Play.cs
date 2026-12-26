@@ -26,7 +26,10 @@ static class Toy
     }
     public static bool Yarn(Model m) => m.set.look != "parts";
     public static string Accent(Model m) => Yarn(m) ? "C23A54" : "E5B437";
-    public static string Card(Model m) => Yarn(m) ? "FBF1E6" : "FAFAF8";
+    public static string Card(Model m) => Yarn(m) ? "FBF1E6" : "FFFAEC";
+    public static string Page(Model m) => Yarn(m) ? "EDC5C3" : "F1E0B2";          // behind the cards
+    public static string Tile(Model m) => Yarn(m) ? "FFFFFF" : "F7EBC8";          // on a card
+    public static string Soft(Model m) => Yarn(m) ? "7B4349" : "6E5A2B";          // quiet text on the page
     public static string Ink(Model m) => Yarn(m) ? "FFFFFF" : "111111";           // on top of the accent
     public static bool Moves => SystemParameters.ClientAreaAnimation;
 

@@ -4,8 +4,16 @@ import SwiftUI
 enum Look: String, CaseIterable, Identifiable {
     case yarn, parts
     var id: String { rawValue }
-    var accent: Color { self == .yarn ? .hex("C23A54") : .hex("E5B437") }
-    var card: Color { self == .yarn ? .hex("FBF1E6") : .hex("FAFAF8") }
+    static var now = Look.yarn                                           // for drawings that don't know the model
+    var accentHex: String { self == .yarn ? "C23A54" : "E5B437" }
+    var pageHex: String { self == .yarn ? "EDC5C3" : "F1E0B2" }
+    var accent: Color { .hex(accentHex) }
+    var page: Color { .hex(pageHex) }                                    // behind the cards
+    var card: Color { self == .yarn ? .hex("FBF1E6") : .hex("FFFAEC") }
+    var tile: Color { self == .yarn ? .white : .hex("F7EBC8") }          // on a card
+    var soft: Color { self == .yarn ? .hex("7B4349") : .hex("6E5A2B") }  // quiet text on the page
+    var badge: String { self == .yarn ? "D9566D" : "F3CB57" }
+    var icon: (String, String) { self == .yarn ? ("DE5F76", "A92C46") : ("F3CB57", "DDA526") }     // app icon, top and bottom
     var ink: Color { self == .yarn ? .white : .black }                    // on top of the accent
 }
 extension Color { static func hex(_ h: String) -> Color { Color(nsColor: NSColor(hex: h)) } }
@@ -190,18 +198,19 @@ struct Swatches: View {
 
 /// Choices as pictures of the character itself.
 struct Tiles: View {
-    struct Item: Identifiable { let id: String, label: String; var style: Style? = nil, symbol: String? = nil, on: Bool, pick: () -> Void }
+    struct Item: Identifiable { let id: String, label: String; var style: Style? = nil, symbol: String? = nil, picture: NSImage? = nil, on: Bool, pick: () -> Void }
     let label: String, look: Look, tint: Color, items: [Item]
+    var across = 4
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label).font(.system(size: 12.5, weight: .semibold))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: across), spacing: 6) {
                 ForEach(items) { i in
                     Button(action: i.pick) {
                         VStack(spacing: 1) {
-                            if let s = i.style { Image(nsImage: Thumbs.image(s, 50)).frame(width: 50, height: 50) } else { Image(systemName: i.symbol ?? "circle").font(.system(size: 21)).foregroundStyle(tint).shadow(color: .black.opacity(0.35), radius: 0.6).frame(height: 38) }
+                            if let s = i.style { Image(nsImage: Thumbs.image(s, 50)).frame(width: 50, height: 50) } else if let p = i.picture { Image(nsImage: p).frame(width: 46, height: 46) } else { Image(systemName: i.symbol ?? "circle").font(.system(size: 21)).foregroundStyle(tint).shadow(color: .black.opacity(0.35), radius: 0.6).frame(height: 38) }
                             Text(i.label).font(.system(size: 10.5, weight: i.on ? .bold : .regular)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true).foregroundStyle(i.on ? look.ink : .black)
-                        }.padding(4).frame(maxWidth: .infinity, maxHeight: .infinity).background(RoundedRectangle(cornerRadius: 10).fill(i.on ? look.accent : (look == .yarn ? .white : .hex("EFEEEA")))).contentShape(Rectangle())
+                        }.padding(4).frame(maxWidth: .infinity, maxHeight: .infinity).background(RoundedRectangle(cornerRadius: 10).fill(i.on ? look.accent : look.tile)).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel(i.label).accessibilityAddTraits(i.on ? .isSelected : [])
                 }
             }

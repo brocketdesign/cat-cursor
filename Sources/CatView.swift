@@ -41,6 +41,7 @@ final class CatView: NSView {
         let want = Effects.active(a) || (bones && !pic)
         if want { fx.paint = { Effects.draw($0, a, f, s, bones: bones && !pic) }; fx.setNeedsDisplay(); fx.displayIfNeeded() }
         else if fxShown { fx.paint = nil; fx.setNeedsDisplay(); fx.displayIfNeeded() }
+        fx.zPosition = a.act == .play && sin(a.heading) > 0.1 ? -1 : 1      // a toy on the far side goes behind the cat
         fxShown = want
     }
 
@@ -60,6 +61,7 @@ final class CatView: NSView {
         case .meow: sy = 1 + sin(min(1, t) * .pi) * 0.14; sx = 2 - sy
         case .stretch, .wake: sx = 1 + sin(min(1, t) * .pi) * 0.22; sy = 2 - sx
         case .loading: rot = sin(T * 3) * 0.15
+        case .play: rot = left * 0.08 + sin(T * 8) * 0.1; y = abs(sin(T * 4)) * 7; sy = 1 + sin(T * 8) * 0.05; sx = 2 - sy
         default: sy = 1 + sin(T * 2.4) * 0.025; sx = 2 - sy
         }
         let D: CGFloat = 78 * u
