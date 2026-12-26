@@ -19,6 +19,7 @@ struct Uniforms {
     var fur = SIMD4<Float>(), fur2 = SIMD4<Float>(), eye = SIMD4<Float>(), pupil = SIMD4<Float>(), outline = SIMD4<Float>()
     var line = SIMD4<Float>(), inner = SIMD4<Float>(), acc = SIMD4<Float>()
     var paw = SIMD4<Float>(), chest = SIMD4<Float>()     // w = 0: not set, the pattern decides
+    var bib0 = SIMD4<Float>(), bib1 = SIMD4<Float>(), bib2 = SIMD4<Float>()     // throat, chest, tummy: x, y, depth, radius
     var p1 = SIMD4<Float>()         // pattern, outline width, eye mode, eye open
     var p2 = SIMD4<Float>()         // mouth, spinner (-1 = none), nose, eye size
     var p3 = SIMD4<Float>()         // shadow alpha, pupil size, animal, unused
@@ -193,6 +194,9 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     out.u.fur = furC; out.u.fur2 = NSColorCache.rgba(s.fur2); out.u.eye = NSColorCache.rgba(s.eye); out.u.pupil = NSColorCache.rgba(s.pupil)
     out.u.outline = NSColorCache.rgba(s.outline); out.u.inner = NSColorCache.rgba(s.inner); out.u.acc = NSColorCache.rgba(s.accessoryColor)
     out.u.paw = s.paws.map(NSColorCache.rgba) ?? .zero; out.u.chest = s.chest.map(NSColorCache.rgba) ?? .zero
+    // The bib is a soft shape lying on the front of the neck, the chest and the tummy. Whatever it touches gets the chest's colour.
+    let up = simd_normalize(pose.head - pose.chest), front = simd_normalize(V3(up.z, 0, -up.x) + V3(0.001, 0, 0))
+    out.u.bib0 = SIMD4(proj(world(neckEnd + front * 13 * hs)), 9 * hs); out.u.bib1 = SIMD4(proj(world(pose.chest + front * cr)), cr * 0.86); out.u.bib2 = SIMD4(proj(world(pose.hip - dorsal * hr)), hr * 0.42)
     let l3 = V3(furC.x, furC.y, furC.z)
     out.u.line = SIMD4(lum < 0.25 ? l3 + (V3(repeating: 1) - l3) * 0.26 : l3 * 0.72, 1)
     out.u.p1 = SIMD4(Float(s.pattern.rawValue), 3.4 * s.outlineWidth, eyes.rawValue, pose.eyeOpen)
