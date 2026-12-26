@@ -12,6 +12,7 @@ struct Prim {               // one rounded bone, already projected to the screen
     var sh: SIMD4<Float>    // shadow end points on the ground
     var up: SIMD4<Float>    // "back of the cat" direction in view space, w = blend softness
     var info: SIMD4<Float>  // part, t0, t1, which ear (1 or -1), or 1 for the bell
+    var poly = SIMD4<Float>()   // drawn from an outline instead: first point, how many, and the same for its opening
 }
 struct Uniforms {
     var view = SIMD4<Float>()       // px per unit, height px, prim count, time
@@ -27,10 +28,21 @@ struct Uniforms {
 enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle }
 
 struct RigFrame {
-    var prims: [Prim] = []
+    var prims: [Prim] = [], points: [V2] = []
     var u = Uniforms()
     var head = V2(), earTop = V2(), paw = V2()
     var bones: [[V2]] = []
+}
+
+/// The outline around some points, anticlockwise.
+func hull(_ all: [V2]) -> [V2] {
+    let s = all.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
+    func half(_ l: [V2]) -> [V2] {
+        var h: [V2] = []
+        for p in l { while h.count > 1, simd_cross(h[h.count - 1] - h[h.count - 2], p - h[h.count - 1]).z <= 0 { h.removeLast() }; h.append(p) }
+        return Array(h.dropLast())
+    }
+    return half(s) + half(s.reversed())
 }
 
 func projectGround(_ x: Float, _ y: Float) -> V2 { V2(x, y * camS) }
@@ -99,11 +111,21 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(H(-2, side * 13, 12), 6, H(-3 - 6 * back, side * 20, 6), 7.5 * e, .ear, k: 3, up: F, t1: 0.5, side: side)
             add(H(-3 - 6 * back, side * 20, 6), 7.5 * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, .ear, k: 2, up: F, t0: 0.5, side: side)
         default:
-            // Two bones, wide in the middle, for a leaf shape instead of a spike. Ears bigger than any built-in one mostly get wider and tilt outwards, or they would be horns.
-            let big = max(0, e - 1.05), wide = 6.9 + 9 * big, tall = (24 - 6 * back) * (e - 0.7 * big) * (1 - pose.tuck * 0.55)
-            let mid = H(-2.5 - 4 * back, side * (11 + 2 * back + 9 * big), 9 + tall * 0.5), tip = H(-4 - 11 * back, side * (13 + 6 * back + 24 * big), 9 + tall)
-            add(H(-2, side * (9 + 3 * big), 7), 10.5 + 6 * big, mid, wide, .ear, k: 6, up: F, t0: 0, t1: 0.5, side: side)
-            add(mid, wide, tip, 1.5 + pose.tuck * 3 + 2 * big, .ear, k: 5, up: F, t0: 0.5, t1: 1, side: side)
+            // A hollow cone, wide at the skull. Its outline is the hull of a few rings, so its edges are crisp from every side.
+            let long = 21 * (0.25 + 0.75 * e) * (1 - 0.22 * back) * (1 - pose.tuck * 0.5), wide = 8.2 * (0.35 + 0.65 * e)
+            let root = V3(-1.5, 15.6 - 0.82 * wide, 12.5), tip = V3(-4 - 11 * back, 14.5 + 2.5 * e + 6 * back, 12.5 + long)      // the outer edge stays on the side of the skull
+            let across = simd_normalize(V3(-0.25, 0.82, -0.5)), open = simd_normalize(V3(0.92, 0.36, 0.1))
+            func at(_ t: Float, _ x: Float, _ z: Float) -> V2 {        // t: skull to tip, x: across, z: towards the opening
+                let w = 1 - pow(t, 1.3), q = root + (tip - root) * t + across * (x * wide * w) + open * (z * wide * 0.6 * w)
+                let v = proj(world(H(q.x, q.y * side, q.z))); return V2(v.x, v.y)
+            }
+            var rim: [V2] = [at(1, 0, 0)]
+            for t in [Float(0), 0.3, 0.55, 0.8] { for k in 0..<8 { let a = Float(k) / 8 * 2 * .pi; rim.append(at(t, cos(a), sin(a))) } }
+            let o = hull(rim), hole = [at(0, -0.6, 0.55), at(0, 0.6, 0.55), at(0.45, 0.62, 0.55), at(0.84, 0, 0.5), at(0.45, -0.62, 0.55)]
+            let turn = (0..<5).reduce(Float(0)) { n, k in let p = hole[k], q = hole[(k + 1) % 5]; return n + p.x * q.y - q.x * p.y } * side
+            add(H(root.x, root.y * side, root.z), wide, H(tip.x, tip.y * side, tip.z), 1.5, .ear, k: 2.5, up: F, side: side)
+            out.prims[out.prims.count - 1].poly = SIMD4(Float(out.points.count), Float(o.count), Float(out.points.count + o.count), turn > 0 ? 5 : 0)
+            out.points += o + hole
         }
     }
 
