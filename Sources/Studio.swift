@@ -144,7 +144,7 @@ struct Studio: View {
             Button(L("language.create")) { model.createLanguage() }
             if Lang.now?.file != nil { Button(L("language.remove")) { model.removeLanguage() } }
         } label: { Label(Lang.now?.name ?? "English", systemImage: "globe").labelStyle(.titleAndIcon) }
-            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel(L("language.title"))
+            .menuStyle(.borderlessButton).tint(.black).fixedSize().accessibilityLabel(L("language.title"))
     }
 
     private var gallery: some View {

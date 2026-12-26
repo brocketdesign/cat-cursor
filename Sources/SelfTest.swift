@@ -98,7 +98,7 @@ enum SelfTest {
                 let u = Store.folder.appendingPathComponent("in.json"); try? #"{"language":"Nederlands","code":"nl","author":"../../An na","texts":{"tab.style":"Stijl"}}"#.write(to: u, atomically: true, encoding: .utf8)
                 let l = try? Lang.add(u), m = Model(); m.language = l?.id ?? ""
                 check("somebody's own language works", L("tab.style") == "Stijl" && L("tab.cursor") == "Cursor" && finds(["nl-BE"]) == l?.id, l?.id ?? "")
-                check("its file stays in its folder", l?.file?.deletingLastPathComponent().standardizedFileURL == Lang.folder.standardizedFileURL)
+                check("its file stays in its folder", l?.file?.deletingLastPathComponent().resolvingSymlinksInPath().path == Lang.folder.resolvingSymlinksInPath().path)
                 check("the language is remembered", { _ = Model(); return Lang.now?.id == l?.id }()); let had = Lang.all.count; _ = try? Lang.add(u); check("adding it again replaces it", Lang.all.count == had)
                 try? FileManager.default.removeItem(at: Lang.folder); m.language = ""
             }
@@ -163,8 +163,8 @@ enum SelfTest {
         let m = Model(), was = (m.language, m.selected)
         for l in Lang.all { m.language = l.id
             for (n, tab, id, h) in [("style", 0, "bear", 730.0), ("hero", 0, "voltpaw", 1150), ("cursor", 1, "bear", 860), ("emoji", 0, "frog", 730)] {
-                m.selected = id; let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 940, height: h), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false), v = NSHostingView(rootView: Studio(model: m, tab: tab))
-                w.contentView = v; v.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date() + 0.25)
+                m.selected = id; m.language = l.id == "en" ? "fr" : "en"; let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 940, height: h), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false), v = NSHostingView(rootView: Studio(model: m, tab: tab))
+                w.contentView = v; v.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date() + 0.15); m.language = l.id; RunLoop.main.run(until: Date() + 0.25)     // switched while open
                 if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(l.id)-\(n).png")) }
                 w.contentView = nil
             }

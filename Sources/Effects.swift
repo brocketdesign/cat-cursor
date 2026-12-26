@@ -36,7 +36,7 @@ enum Effects {
             guard size > 0.05 else { break }
             c.saveGState(); c.setAlpha(alpha)
             let left: CGFloat = cos(CGFloat(a.heading)) > 0.2 ? 1 : -1
-            let font = bubbleFont(23), w = max(60, (s.says as NSString).size(withAttributes: [.font: font]).width + 28)
+            let font = bubbleFont(23, s.says), w = max(60, (s.says as NSString).size(withAttributes: [.font: font]).width + 28)
             let half = w / 2 * size
             let cx = min(max(head.x + left * 26, half + 4), CGFloat(canvasW) - half - 4), cy = min(top + 24, CGFloat(canvasH) - 21)
             c.translateBy(x: cx, y: cy); c.scaleBy(x: size, y: size)
@@ -85,12 +85,13 @@ enum Effects {
         c.setFillColor(.white); c.fillEllipse(in: r); c.setStrokeColor(NSColor(white: 0.04, alpha: 1).cgColor); c.setLineWidth(w); c.strokeEllipse(in: r)
         if r.width > 30 { c.setLineWidth(w * 0.55); c.strokeEllipse(in: r.insetBy(dx: -0.6, dy: 1).offsetBy(dx: 1.1, dy: -0.8)) }
     }
-    static func bubbleFont(_ s: CGFloat) -> NSFont { NSFont(name: "ChalkboardSE-Bold", size: s) ?? .systemFont(ofSize: s, weight: .black) }
+    /// The hand-written font has no Chinese, Japanese or Korean, and what macOS puts in its place is thin. The heavy system font suits a shout better.
+    static func bubbleFont(_ s: CGFloat, _ t: String = "") -> NSFont { (t.unicodeScalars.contains { $0.value >= 0x2E80 && $0.value < 0x10000 } ? nil : NSFont(name: "ChalkboardSE-Bold", size: s)) ?? .systemFont(ofSize: s, weight: .black) }
     private static func text(_ c: CGContext, _ s: String, at p: CGPoint, size: CGFloat, color: NSColor, halo: NSColor?, tilt: CGFloat) {
-        let font = bubbleFont(size)
+        let font = bubbleFont(size, s), lang = NSAttributedString.Key(kCTLanguageAttributeName as String), code = Lang.now?.code ?? "en"      // Chinese and Japanese share characters but not shapes
         c.saveGState(); c.translateBy(x: p.x, y: p.y); c.rotate(by: tilt)
         let old = NSGraphicsContext.current; NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
-        let a = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color]), z = a.size(), at = CGPoint(x: -z.width / 2, y: -z.height / 2)
+        let a = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color, lang: code]), z = a.size(), at = CGPoint(x: -z.width / 2, y: -z.height / 2)
         if let halo { NSAttributedString(string: s, attributes: [.font: font, .strokeColor: halo.withAlphaComponent(color.alphaComponent * 0.9), .strokeWidth: 22]).draw(at: at) }
         a.draw(at: at)
         NSGraphicsContext.current = old; c.restoreGState()
