@@ -1,5 +1,34 @@
 import AVFoundation
 
+/// The sounds a person can switch on and off, one switch for each kind.
+enum SoundKind: String, CaseIterable, Identifiable, Hashable {
+    case click, rightClick, roll, purr, fall, voice
+    var id: String { rawValue }
+    var label: String { L("sound.\(rawValue)") }
+    /// What to play as a preview when the switch is turned on.
+    var sample: Act {
+        switch self {
+        case .click: return .leftPaw
+        case .rightClick: return .rightPaw
+        case .roll: return .roll
+        case .purr: return .purr
+        case .fall: return .fall
+        case .voice: return .meow
+        }
+    }
+    /// Which switch a sound file belongs to. Nil for a file that is made but never played.
+    static func of(_ name: String) -> SoundKind? {
+        switch name {
+        case "tap": return .click
+        case "tap2": return .rightClick
+        case "roll": return .roll
+        case "purr": return .purr
+        case "fall": return .fall
+        default: return name.hasPrefix("voice-") ? .voice : nil
+        }
+    }
+}
+
 /// Short sounds for what the cat does. The files are made by promo/sound.py.
 final class Sounds {
     static let shared = Sounds()

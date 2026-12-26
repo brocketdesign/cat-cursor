@@ -272,6 +272,13 @@ struct CursorSettings: View {
     @ObservedObject var model: Model
     private func slider(_ t: String, _ p: Bit, _ b: Binding<Double>, _ r: ClosedRange<Double>, _ done: (() -> Void)? = nil) -> some View { PlaySlider(label: L(t), part: p, look: model.look, style: model.current, range: r, value: b, done: done) }
     private func toggle(_ t: String, _ b: Binding<Bool>) -> some View { Toggle(isOn: b) { Text(L(t)) }.toggleStyle(PlayToggle(look: model.look, style: model.current)) }
+    private func soundToggle(_ k: SoundKind) -> some View {
+        Toggle(isOn: Binding(get: { model.soundOn(k) }, set: { on in
+            model.setSound(k, on)
+            if on { model.sound(k.sample) }
+        })) { Text(k.label).font(.system(size: 12.5, weight: .semibold)) }
+        .toggleStyle(PlayToggle(look: model.look, style: model.current, plain: true))
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             slider("cursor.size", .size, $model.size, 36...150); slider("cursor.opacity", .opacity, $model.opacity, 0.3...1)
@@ -285,6 +292,7 @@ struct CursorSettings: View {
             Divider()
             toggle("cursor.sounds", Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) }))
             slider("cursor.volume", .volume, $model.soundVolume, 0.05...1) { model.sound(.meow) }.disabled(!model.sounds).opacity(model.sounds ? 1 : 0.45)
+            Flow { ForEach(SoundKind.allCases) { soundToggle($0) } }.disabled(!model.sounds).opacity(model.sounds ? 1 : 0.45)
             Divider()
             toggle("cursor.login", Binding(get: { model.atLogin }, set: { model.atLogin = $0 }))
             if let e = model.loginError { Text(e).font(.system(size: 11)).foregroundStyle(.red) }
