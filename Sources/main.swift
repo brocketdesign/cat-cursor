@@ -26,6 +26,18 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let p = CommandLine.arguments[i + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { SelfTest.snap(self.window!.windowNumber, p); print("arrow visible:", SystemPointer.visible); NSApp.terminate(nil) }
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--menutest"), CommandLine.arguments.count > i + 1 {
+            let p = CommandLine.arguments[i + 1], b = item.button!; var ok = true
+            func check(_ n: String, _ v: Bool, _ more: Any = "") { ok = ok && v; print(v ? "PASS" : "FAIL", n, more) }
+            func after(_ t: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+            after(1.2) { b.performClick(nil); after(0.8) {
+                let f = self.panel?.frame ?? .zero, s = b.window?.screen?.visibleFrame ?? .zero; check("a click opens the menu", self.panel?.isVisible == true && self.panel?.isKeyWindow == true)
+                check("it is on the screen, under the menu bar", f.minX >= s.minX - 18 && f.maxX <= s.maxX + 18 && f.minY >= s.minY && f.maxY <= s.maxY + 18, "\(f) in \(s)")
+                if let w = self.panel { SelfTest.snap(w.windowNumber, p) }
+                b.performClick(nil); check("a second click closes it", self.panel == nil)
+                b.performClick(nil); self.panel?.cancelOperation(nil); check("Escape closes it", self.panel == nil); exit(ok ? 0 : 1)
+            } }
+        }
     }
     func applicationWillTerminate(_ n: Notification) { model.save(); overlay?.stop() }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows f: Bool) -> Bool { openStudio(); return true }

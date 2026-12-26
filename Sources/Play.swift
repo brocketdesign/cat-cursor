@@ -326,7 +326,7 @@ final class MenuPanel: NSPanel {
         super.init(contentRect: CGRect(x: max(s.minX - 8, min(s.maxX - z.width + 8, at.midX - z.width / 2)), y: at.minY - z.height + CatMenu.edge - 3, width: z.width, height: z.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         self.gone = gone; contentView = h; isOpaque = false; backgroundColor = .clear; hasShadow = false; level = .popUpMenu; isReleasedWhenClosed = false; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in self?.close() }) { eyes.append(m) }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in if !at.contains(NSEvent.mouseLocation) { self?.close() } }) { eyes.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self, weak b] e in if let self, e.window !== self, e.window !== b?.window { self.close() }; return e }) { eyes.append(m) }
     }
     override func cancelOperation(_ sender: Any?) { close() }
