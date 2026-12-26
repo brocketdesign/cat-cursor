@@ -119,7 +119,8 @@ struct Studio: View {
 
                 VStack(spacing: 10) {
                     Picker("", selection: $tab) { Text(L("tab.style")).tag(0); Text(L("tab.cursor")).tag(1) }.pickerStyle(.segmented).labelsHidden()
-                    ScrollView { Group { if tab == 0 { StyleEditor(model: model) } else { CursorSettings(model: model) } }.padding(14) }
+                    ScrollView { Group { if tab == 0 { StyleEditor(model: model) } else { CursorSettings(model: model) } }.id(Lang.now?.id).padding(14)      // made anew for another language: pop-up menus keep their old words otherwise
+                     }
                         .background(RoundedRectangle(cornerRadius: 14).fill(card))
                 }.frame(width: 300)
             }.padding(.horizontal, 20)
