@@ -80,8 +80,13 @@ enum SelfTest {
         f = fresh(); _ = run(0.6, f) { _, _ in at(900, 500) }; _ = run(1.5, f) { _, _ in at(900, 500) }
         check("turns back to face you", abs(wrapAngle(f.anim.heading + 0.8)) < 0.1, "\(f.anim.heading)")
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
+            let slow = fresh(), fast = fresh(); slow.speedScale = 0.3; fast.speedScale = 2.5
+            _ = run(0.15, slow) { _, _ in at(900, 500) }; _ = run(0.15, fast) { _, _ in at(900, 500) }
+            check("faster speed catches up closer", fast.gap < slow.gap, "fast=\(fast.gap) slow=\(slow.gap)")
             let q = Model(), was = (q.sounds, q.soundVolume); q.sounds = false; q.soundVolume = 0.3
             check("sound settings are remembered", { let r = Model(); return !r.sounds && r.soundVolume == 0.3 }()); (q.sounds, q.soundVolume) = was
+            let wasSpeed = q.speed; q.speed = 2.0
+            check("speed setting is remembered", Model().speed == 2.0); q.speed = wasSpeed
             let a = Model(); a.selected = "marmalade"; a.edit { $0.fur = "3366FF" }; a.edit { $0.name = "Blue" }
             check("editing a built-in makes one copy", a.custom.count == 1 && a.current.name == "Blue" && Style.builtins[1].fur == "F08C2E")
             a.save(); let b = Model(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)
