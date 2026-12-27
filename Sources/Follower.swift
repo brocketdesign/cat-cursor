@@ -7,7 +7,7 @@ struct MouseSample {
     var leftClicks = 0, rightClicks = 0, otherClicks = 0  // new presses since last frame
     var scroll: CGFloat = 0
     var volume: Float? = nil                              // set when the volume just changed
-    var busy = false, small = false, typed = false
+    var busy = false, small = false, typed = false, fullscreen = false
 }
 
 /// Decides what the cat does and where it stands. Position is the cat's feet, in screen points.

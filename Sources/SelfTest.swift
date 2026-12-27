@@ -7,7 +7,7 @@ import simd
 enum SelfTest {
     /// Runs the follower without any window and checks each reaction.
     static func logic() -> Bool {
-        var ok = true
+        _ = NSApplication.shared; var ok = true       // windows and menu bar items need it
         func check(_ n: String, _ b: Bool, _ note: String = "") { print(b ? "PASS" : "FAIL", n, note); ok = ok && b }
         func run(_ secs: Double, _ f: Follower, _ g: (Double, Int) -> MouseSample) -> Set<Act> { var s = Set<Act>(); for i in 0..<Int(secs * 60) { f.step(1 / 60, g(Double(i) / 60, i)); s.insert(f.anim.act) }; return s }
         func at(_ x: CGFloat, _ y: CGFloat) -> MouseSample { var m = MouseSample(); m.p = CGPoint(x: x, y: y); return m }
@@ -119,6 +119,28 @@ enum SelfTest {
                 p?.close(); p?.close(); check("the menu closes once", gone == 1, "\(gone)"); p = nil; NSStatusBar.system.removeStatusItem(bar)
             }
             Lang.use("en")
+        }
+        // Issue #51: fullscreen idle auto-hides after 3s and wakes on movement
+        if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
+            let m = Model()
+            m.selected = "midnight"; m.hideFullscreen = true; m.hidePointer = true; m.showDot = true; m.opacity = 1; m.toy = .yarn; m.naps = true
+            let fs = Overlay(); fs.model = m; fs.follower.jump(to: CGPoint(x: 500, y: 500))
+            defer { fs.yarn.remove(); fs.power.hide() }
+            var fsDraws = 0, fsFps: Float = 0
+            func fsTick(_ secs: Double, _ g: (Int) -> MouseSample) {
+                for i in 0..<Int(secs * 60) { fsFps = fs.step(1 / 60, g(i)) { _, _ in fsDraws += 1 } }
+            }
+            fsTick(2.0) { _ in var s = at(500, 500); s.fullscreen = true; return s }
+            check("stays visible during first 2s idle in fullscreen", fs.win.alphaValue > 0.9, "alpha \(fs.win.alphaValue)")
+            fsTick(2.2) { _ in var s = at(500, 500); s.fullscreen = true; return s }
+            fsDraws = 0; fsTick(0.5) { _ in var s = at(500, 500); s.fullscreen = true; return s }
+            check("hides and stops drawing after 3s idle in fullscreen", fsDraws == 0 && fs.win.alphaValue == 0 && fs.dotWin.alphaValue == 0 && fsFps == 15, "draws \(fsDraws), alpha \(fs.win.alphaValue), dot \(fs.dotWin.alphaValue), fps \(fsFps)")
+            fsTick(0.2) { i in var s = at(500 + CGFloat(i) * 4, 500); s.fullscreen = true; return s }
+            check("reappears immediately when mouse moves in fullscreen", fs.win.alphaValue > 0.5, "alpha \(fs.win.alphaValue)")
+            m.hideFullscreen = false
+            fsTick(5.0) { _ in var s = at(550, 500); s.fullscreen = true; return s }
+            check("stays visible in fullscreen when setting is off", fs.win.alphaValue > 0.9, "alpha \(fs.win.alphaValue)")
+            m.hideFullscreen = true
         }
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
