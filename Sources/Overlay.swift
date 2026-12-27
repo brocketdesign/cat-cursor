@@ -52,8 +52,8 @@ func overlayWindow(_ size: CGSize, level: Int) -> NSWindow {
 final class Overlay: NSObject {
     let follower = Follower()
     private let cat = CatView(frame: .zero)
-    private let win = overlayWindow(CGSize(width: 100, height: 100), level: 2001)
-    private let dotWin = overlayWindow(CGSize(width: 96, height: 96), level: 2002)
+    let win = overlayWindow(CGSize(width: 100, height: 100), level: 2001)
+    let dotWin = overlayWindow(CGSize(width: 96, height: 96), level: 2002)
     private let dot = CALayer(), glyph = CALayer()
     private var link: CADisplayLink?, before: CFTimeInterval = 0, slow: Double = 0, tick = 0
     private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
@@ -78,7 +78,7 @@ final class Overlay: NSObject {
 
     func start() {
         guard !running else { return }
-        running = true; before = 0
+        running = true; before = 0; typingHidden = false; fade = 1
         counts = readCounts(); keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
         volume = SystemVolume.read(); arrowSig = Self.signature(NSCursor.arrow)
         follower.jump(to: CGPoint(x: NSEvent.mouseLocation.x + 60, y: NSEvent.mouseLocation.y + 30))
@@ -116,7 +116,8 @@ final class Overlay: NSObject {
         m.leftClicks = Int(c[0] &- counts[0]); m.rightClicks = Int(c[1] &- counts[1]); m.otherClicks = Int(c[2] &- counts[2]); counts = c
         m.scroll = scroll; scroll = 0; m.volume = volumeEvent; volumeEvent = nil
         m.busy = CACurrentMediaTime() < busyUntil; m.small = menuOpen
-        m.typed = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown) != keys
+        let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+        m.typed = kc != keys; keys = kc
         return m
     }
 
@@ -143,6 +144,52 @@ final class Overlay: NSObject {
         }
     }
 
+    @discardableResult
+    func step(_ dt: Double, _ m: MouseSample, draw: ((Animator, Style) -> Void)? = nil) -> Float {
+        let k = CGFloat(model.size) / 100
+        follower.size = k; follower.allowSleep = model.naps; follower.toy = model.toy
+        let wasP = follower.pos
+        follower.step(dt, m)
+
+        // Step aside while typing, like the normal pointer does.
+        if m.typed, model.hideTyping, follower.idle > 0.3 { typingHidden = true }
+        if follower.idle < 0.05 || follower.calm > 30 && follower.anim.act == .play { typingHidden = false }      // the typing is long over: come back and play
+        fade += ((typingHidden ? 0 : 1) - fade) * CGFloat(1 - exp(-10 * dt))
+        if typingHidden, fade < 0.001 { fade = 0 } else if !typingHidden, fade > 0.999 { fade = 1 }
+
+        let q = k * follower.shrink
+        let rawAlpha = fade * CGFloat(model.opacity)
+        let visible = rawAlpha > 0.01
+        let alpha: CGFloat = visible ? rawAlpha : 0
+        if visible {
+            let sz = CGSize(width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k)
+            let o = CGPoint(x: follower.pos.x - CGFloat(originU.x) * k, y: follower.pos.y - CGFloat(originU.y) * k)
+            if q < k * 0.995 {     // smaller over menus: shrink the whole canvas around the feet
+                let r = follower.shrink
+                let f = CGRect(x: follower.pos.x - CGFloat(originU.x) * q, y: follower.pos.y - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r)
+                if win.frame != f { win.setFrame(f, display: false) }
+            } else if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
+            else if o != win.frame.origin { win.setFrameOrigin(o) }
+            if let draw { draw(follower.anim, model.current) } else { cat.render(follower.anim, model.current) }
+        }
+        if win.alphaValue != alpha { win.alphaValue = alpha }
+        power.step(dt, model.current, follower, k: q, alpha: alpha)
+
+        let showDot = model.showDot && model.hidePointer && !typingHidden
+        if showDot {
+            let dotOrigin = CGPoint(x: m.p.x - 48, y: m.p.y - 48)
+            if dotWin.frame.origin != dotOrigin { dotWin.setFrameOrigin(dotOrigin) }
+        }
+        let dotAlpha: CGFloat = showDot ? 1 : 0
+        if dotWin.alphaValue != dotAlpha { dotWin.alphaValue = dotAlpha }
+        yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
+
+        // Napping or hidden while typing costs next to nothing: drop the frame rate when little is happening.
+        let hiddenIdle = !visible && !yarn.moving && !power.showing
+        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing && follower.anim.act != .play
+        return hiddenIdle || (follower.anim.act == .sleep && follower.idle > 45) ? 15 : (quiet ? 30 : 60)
+    }
+
     @objc private func frame(_ l: CADisplayLink) {
         let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : min(0.05, now - before); before = now
         tick += 1; slow += dt
@@ -151,38 +198,8 @@ final class Overlay: NSObject {
         if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
 
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
-        let k = CGFloat(model.size) / 100
-        follower.size = k; follower.allowSleep = model.naps; follower.toy = model.toy
-        let wasP = follower.pos
-        follower.step(dt, m)
+        let want = step(dt, m)
         if script == nil, let c = follower.cue { model.sound(c) }
-
-        // Step aside while typing, like the normal pointer does.
-        let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
-        if kc != keys { keys = kc; if model.hideTyping, script == nil, follower.idle > 0.3 { typingHidden = true } }
-        if follower.idle < 0.05 || follower.calm > 30 && follower.anim.act == .play { typingHidden = false }      // the typing is long over: come back and play
-        fade += ((typingHidden ? 0 : 1) - fade) * CGFloat(1 - exp(-10 * dt))
-        win.alphaValue = fade * CGFloat(model.opacity)
-
-        let q = k * follower.shrink
-        let sz = CGSize(width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k)
-        let o = CGPoint(x: follower.pos.x - CGFloat(originU.x) * k, y: follower.pos.y - CGFloat(originU.y) * k)
-        if q < k * 0.995 {     // smaller over menus: shrink the whole canvas around the feet
-            let r = follower.shrink
-            win.setFrame(CGRect(x: follower.pos.x - CGFloat(originU.x) * q, y: follower.pos.y - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r), display: false)
-        } else if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
-        else if o != win.frame.origin { win.setFrameOrigin(o) }
-        cat.render(follower.anim, model.current)
-        power.step(dt, model.current, follower, k: q, alpha: win.alphaValue)
-
-        let showDot = model.showDot && model.hidePointer && !typingHidden
-        dotWin.alphaValue = showDot ? 1 : 0
-        dotWin.setFrameOrigin(CGPoint(x: m.p.x - 48, y: m.p.y - 48))
-        yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
-
-        // Napping costs next to nothing: drop the frame rate when little is happening.
-        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing && follower.anim.act != .play
-        let want: Float = follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : 60)
         if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
     }
 

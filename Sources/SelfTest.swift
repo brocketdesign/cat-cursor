@@ -133,6 +133,56 @@ enum SelfTest {
             go(45) { _, _ in at(500, 500) }; check("\(s.name): nothing left while asleep", p.empty)
             _ = trail
         }
+        // Invisible overlay should stop drawing and drop frame rate.
+        if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
+            let m = Model()
+            m.selected = "midnight"; m.hideTyping = true; m.hidePointer = true; m.showDot = true; m.opacity = 1; m.toy = .yarn; m.naps = true
+            let o = Overlay(); o.model = m; o.follower.jump(to: CGPoint(x: 500, y: 500))
+            defer { o.yarn.remove(); o.power.hide() }
+            var draws = 0, fps: Float = 0
+            func tick(_ secs: Double, _ g: (Int) -> MouseSample) {
+                for i in 0..<Int(secs * 60) { fps = o.step(1 / 60, g(i)) { _, _ in draws += 1 } }
+            }
+            tick(0.5) { _ in at(500, 500) }
+            draws = 0; tick(0.1) { i in var s = at(500, 500); s.typed = i == 0; return s }
+            check("keeps rendering during fade-out", draws == 6 && o.win.alphaValue > 0.01, "draws \(draws), alpha \(o.win.alphaValue)")
+            tick(0.8) { i in var s = at(500, 500); s.typed = i % 15 == 0; return s }
+            draws = 0; tick(1.0) { i in var s = at(500, 500); s.typed = i % 15 == 0; return s }
+            check("skips rendering once faded out while typing", draws == 0 && o.win.alphaValue == 0, "draws \(draws), alpha \(o.win.alphaValue)")
+            check("drops to 15 fps while hidden and idle", fps == 15, "fps \(fps)")
+            check("hides dot window while typing", o.dotWin.alphaValue == 0, "alpha \(o.dotWin.alphaValue)")
+            draws = 0; fps = o.step(1 / 60, at(560, 520)) { _, _ in draws += 1 }
+            check("resumes rendering immediately on mouse move", draws == 1 && o.win.alphaValue > 0.01 && fps == 60, "draws \(draws), alpha \(o.win.alphaValue), fps \(fps)")
+            check("repositions and shows dot on mouse move", o.dotWin.alphaValue == 1 && o.dotWin.frame.origin == CGPoint(x: 560 - 48, y: 520 - 48))
+
+            tick(0.5) { _ in at(560, 520) }
+            tick(1.0) { i in var s = at(560, 520); s.typed = i % 15 == 0; return s }
+            o.yarn.toss(from: CGPoint(x: 560, y: 520))
+            draws = 0; fps = o.step(1 / 60, at(560, 520)) { _, _ in draws += 1 }
+            check("keeps 60 fps while yarn moves even when cat is hidden", draws == 0 && fps == 60, "draws \(draws), fps \(fps)")
+            o.yarn.remove()
+
+            // Stops typing long enough: stays hidden until play starts past calm > 30, then resumes rendering.
+            draws = 0; var woke = false
+            for _ in 0..<(50 * 60) {
+                fps = o.step(1 / 60, at(560, 520)) { _, _ in draws += 1 }
+                if o.follower.calm > 30, o.follower.anim.act == .play { woke = true; break }
+            }
+            check("resumes rendering when waking up to play after typing", woke && draws == 1 && o.win.alphaValue > 0.01, "woke \(woke), draws \(draws), alpha \(o.win.alphaValue)")
+
+            // Superhero power layer also hides and stops drawing once faded out while sparks remain.
+            m.selected = "frostbun"; m.toy = .none; m.naps = false
+            _ = o.step(1 / 60, at(500, 500)) { _, _ in }
+            tick(0.5) { _ in at(500, 500) }
+            var spawned = false
+            for _ in 0..<(3 * 60) {
+                _ = o.step(1 / 60, at(500, 500)) { _, _ in }
+                if !o.power.powers.empty && o.power.showing { spawned = true; break }
+            }
+            tick(0.6) { i in var s = at(500, 500); s.typed = i == 0; return s }
+            check("hides superhero power layer once invisible", spawned && !o.power.powers.empty && !o.power.showing, "spawned \(spawned), empty \(o.power.powers.empty), showing \(o.power.showing)")
+            o.power.hide()
+        }
         return ok
     }
 

@@ -256,10 +256,11 @@ final class PowerLayer {
     func step(_ dt: Double, _ s: Style, _ f: Follower, k: CGFloat, alpha: CGFloat) {
         let a = f.anim, h = CGFloat(a.heading), paw = CGPoint(x: f.pos.x + cos(h) * 33 * k, y: f.pos.y + sin(h) * 33 * 0.42 * k)
         powers.step(dt, s.animal == .picture ? .none : s.power, style: s, feet: f.pos, k: k, act: a.act, cue: f.cue, paw: paw, quiet: alpha < 0.5)
-        if powers.empty { if showing { showing = false; win.orderOut(nil) }; return }
+        if powers.empty || alpha <= 0.01 { if showing { showing = false; win.orderOut(nil) }; return }
         guard let scr = NSScreen.screens.first(where: { $0.frame.contains(f.pos) }) ?? (showing ? nil : NSScreen.main) else { return }
         if win.frame != scr.frame { win.setFrame(scr.frame, display: false) }
-        win.alphaValue = alpha; view.show(powers.sparks(s, k: k), scr.frame)
+        if win.alphaValue != alpha { win.alphaValue = alpha }
+        view.show(powers.sparks(s, k: k), scr.frame)
         if !showing { showing = true; win.orderFrontRegardless() }
     }
     func hide() { powers.clear(); showing = false; win.orderOut(nil) }
