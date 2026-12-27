@@ -11,6 +11,7 @@ final class Model: ObservableObject {
     @Published var enabled: Bool { didSet { d.set(enabled, forKey: "enabled"); onToggle?(enabled) } }
     @Published var size: Double { didSet { d.set(size, forKey: "size") } }
     @Published var opacity: Double { didSet { d.set(opacity, forKey: "opacity") } }
+    @Published var distance: Double { didSet { d.set(distance, forKey: "distance") } }
     @Published var hidePointer: Bool { didSet { d.set(hidePointer, forKey: "hidePointer") } }
     @Published var showDot: Bool { didSet { d.set(showDot, forKey: "showDot") } }
     @Published var hideTyping: Bool { didSet { d.set(hideTyping, forKey: "hideTyping") } }
@@ -25,9 +26,9 @@ final class Model: ObservableObject {
     private var saving: DispatchWorkItem?
 
     init() {
-        d.register(defaults: ["selected": "midnight", "enabled": true, "size": 72, "opacity": 1, "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true, "sounds": true, "soundVolume": 0.5])
+        d.register(defaults: ["selected": "midnight", "enabled": true, "size": 72, "opacity": 1, "distance": 33, "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true, "sounds": true, "soundVolume": 0.5])
         selected = d.string(forKey: "selected") ?? "midnight"; enabled = d.bool(forKey: "enabled")
-        size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
+        size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity"); distance = max(10, min(120, d.double(forKey: "distance")))
         hidePointer = d.bool(forKey: "hidePointer"); showDot = d.bool(forKey: "showDot"); hideTyping = d.bool(forKey: "hideTyping"); naps = d.bool(forKey: "naps")
         sounds = d.bool(forKey: "sounds"); soundVolume = d.double(forKey: "soundVolume")
         look = Look(rawValue: d.string(forKey: "look") ?? "") ?? .yarn; toy = Plaything(rawValue: d.string(forKey: "toy") ?? "") ?? .yarn
