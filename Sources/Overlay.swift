@@ -2,28 +2,194 @@ import AppKit
 import CoreAudio
 import QuartzCore
 
-/// Hides the real arrow system-wide. A background app needs this window-server property for the hide to stick.
+/// Replaces the system hardware arrow cursor with a dot or blank image (zero lag, native display refresh rate),
+/// and restores the backed-up system arrow on stop/exit.
 enum SystemPointer {
-    private typealias Conn = @convention(c) () -> Int32
-    private typealias SetProp = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
-    private static var hidden = 0
-    private static let ready: Bool = {
-        let h = dlopen(nil, RTLD_NOW)
-        guard let a = dlsym(h, "_CGSDefaultConnection") ?? dlsym(h, "CGSMainConnectionID"), let b = dlsym(h, "CGSSetConnectionProperty") else { return false }
-        let c = unsafeBitCast(a, to: Conn.self)()
-        return unsafeBitCast(b, to: SetProp.self)(c, c, "SetsCursorInBackground" as CFString, kCFBooleanTrue) == 0
-    }()
-    private static let isVisible: (@convention(c) () -> UInt32)? = dlsym(dlopen(nil, RTLD_NOW), "CGCursorIsVisible").map { unsafeBitCast($0, to: (@convention(c) () -> UInt32).self) }
-    static var visible: Bool { (isVisible?() ?? 1) != 0 }
+    enum Mode: Equatable { case arrow, dot, hidden }
 
-    static func hide() {
-        guard ready else { return }
-        if hidden == 0 { if CGDisplayHideCursor(CGMainDisplayID()) == .success { hidden = 1 } }
-        else if visible {       // macOS brings the arrow back when apps activate: release our hide and take it again
-            CGDisplayShowCursor(CGMainDisplayID()); CGDisplayHideCursor(CGMainDisplayID())
+    private typealias ConnFn = @convention(c) () -> Int32
+    private typealias SetPropFn = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+    private typealias CopyImagesFn = @convention(c) (
+        Int32, UnsafePointer<CChar>,
+        UnsafeMutablePointer<CGSize>, UnsafeMutablePointer<CGPoint>,
+        UnsafeMutablePointer<UInt>, UnsafeMutablePointer<CGFloat>,
+        UnsafeMutablePointer<Unmanaged<CFArray>?>
+    ) -> CGError
+    private typealias RegisterImagesFn = @convention(c) (
+        Int32, UnsafePointer<CChar>,
+        Bool, Bool,
+        CGSize, CGPoint,
+        UInt, CGFloat,
+        CFArray,
+        UnsafeMutablePointer<Int32>
+    ) -> CGError
+    private typealias RemoveFn = @convention(c) (Int32, UnsafePointer<CChar>, Bool) -> CGError
+    private typealias VisibleFn = @convention(c) () -> UInt32
+    private typealias NameForIDFn = @convention(c) (Int32) -> UnsafePointer<CChar>?
+
+    private struct Snapshot {
+        let size: CGSize
+        let hotSpot: CGPoint
+        let frames: UInt
+        let duration: CGFloat
+        let images: [CGImage]
+    }
+
+    private static let handle = dlopen(nil, RTLD_NOW)
+    private static let conn: Int32 = {
+        guard let sym = dlsym(handle, "CGSMainConnectionID") ?? dlsym(handle, "_CGSDefaultConnection") else { return 0 }
+        return unsafeBitCast(sym, to: ConnFn.self)()
+    }()
+    private static let copyImages: CopyImagesFn? = dlsym(handle, "CGSCopyRegisteredCursorImages").map { unsafeBitCast($0, to: CopyImagesFn.self) }
+    private static let registerImages: RegisterImagesFn? = dlsym(handle, "CGSRegisterCursorWithImages").map { unsafeBitCast($0, to: RegisterImagesFn.self) }
+    private static let removeCursor: RemoveFn? = dlsym(handle, "CGSRemoveRegisteredCursor").map { unsafeBitCast($0, to: RemoveFn.self) }
+    private static let isVisible: VisibleFn? = dlsym(handle, "CGCursorIsVisible").map { unsafeBitCast($0, to: VisibleFn.self) }
+    private static let backgroundReady: Bool = {
+        guard conn != 0, let sym = dlsym(handle, "CGSSetConnectionProperty") else { return false }
+        return unsafeBitCast(sym, to: SetPropFn.self)(conn, conn, "SetsCursorInBackground" as CFString, kCFBooleanTrue) == 0
+    }()
+
+    /// Target system arrow keys: Arrow (macOS 14/15) + ArrowS (macOS 26+, where Arrow aliases ArrowS).
+    private static let targets: [String] = {
+        var keys = ["com.apple.coregraphics.Arrow", "com.apple.coregraphics.ArrowS"]
+        if let sym = dlsym(handle, "CGSCursorNameForSystemCursor") {
+            let nameFor = unsafeBitCast(sym, to: NameForIDFn.self)
+            for id: Int32 in 0..<64 {
+                guard let p = nameFor(id) else { continue }
+                let s = String(cString: p)
+                if s.hasSuffix(".Arrow") || s.hasSuffix(".ArrowS"), !keys.contains(s) { keys.append(s) }
+            }
+        }
+        return keys
+    }()
+
+    private static let backupPrefix = "local.catcursor.backup."
+    private static let cursorSize = CGSize(width: 16, height: 16)
+    private static let cursorHotSpot = CGPoint(x: 8, y: 8)
+    private static let dotImages: [CGImage] = [1, 2, 5, 10].compactMap { makeDot(scale: $0) }
+    private static let blankImages: [CGImage] = [1, 2].compactMap { makeBlank(scale: $0) }
+    private static var currentMode: Mode = .arrow
+    private static var fallbackHidden = false
+
+    static var visible: Bool { (isVisible?() ?? 1) != 0 && currentMode != .hidden }
+    static var hardwareSupported: Bool { conn != 0 && copyImages != nil && registerImages != nil && !dotImages.isEmpty }
+
+    private static func read(_ name: String) -> Snapshot? {
+        guard let copyImages, conn != 0 else { return nil }
+        var sz = CGSize.zero, hs = CGPoint.zero, fc: UInt = 0, fd: CGFloat = 0
+        var arr: Unmanaged<CFArray>?
+        let err = name.withCString { copyImages(conn, $0, &sz, &hs, &fc, &fd, &arr) }
+        guard err == .success, let cfArr = arr?.takeRetainedValue() else { return nil }
+        let count = CFArrayGetCount(cfArr)
+        guard count > 0 else { return nil }
+        var imgs: [CGImage] = []
+        imgs.reserveCapacity(count)
+        for i in 0..<count {
+            if let ptr = CFArrayGetValueAtIndex(cfArr, i) {
+                imgs.append(Unmanaged<CGImage>.fromOpaque(ptr).takeUnretainedValue())
+            }
+        }
+        return imgs.isEmpty ? nil : Snapshot(size: sz, hotSpot: hs, frames: fc, duration: fd, images: imgs)
+    }
+
+    @discardableResult
+    private static func write(_ name: String, _ snap: Snapshot, instantly: Bool) -> Bool {
+        guard let registerImages, conn != 0 else { return false }
+        var seed: Int32 = 0
+        return name.withCString {
+            registerImages(conn, $0, true, instantly, snap.size, snap.hotSpot, snap.frames, snap.duration, snap.images as CFArray, &seed) == .success
         }
     }
-    static func show() { if hidden > 0 { CGDisplayShowCursor(CGMainDisplayID()); hidden = 0 } }
+
+    /// Back up every existing target key in WindowServer before modifying any of them.
+    /// Storing the backup in WindowServer ensures it survives crashes or SIGKILL.
+    private static func ensureBackup() -> Bool {
+        var backedAny = false
+        var pending: [(String, Snapshot)] = []
+        for key in targets {
+            let bkey = backupPrefix + key
+            if read(bkey) != nil { backedAny = true; continue }
+            if let orig = read(key) { pending.append((bkey, orig)) }
+        }
+        for (bkey, orig) in pending {
+            if write(bkey, orig, instantly: false) { backedAny = true }
+        }
+        return backedAny
+    }
+
+    static func apply(_ mode: Mode, force: Bool = false) {
+        guard force || mode != currentMode else { return }
+        if mode == .arrow { restore(); return }
+        guard hardwareSupported, ensureBackup() else {
+            if backgroundReady {
+                if !fallbackHidden { if CGDisplayHideCursor(CGMainDisplayID()) == .success { fallbackHidden = true } }
+                else if (isVisible?() ?? 1) != 0 { CGDisplayShowCursor(CGMainDisplayID()); CGDisplayHideCursor(CGMainDisplayID()) }
+            }
+            currentMode = mode
+            return
+        }
+        let snap = Snapshot(size: cursorSize, hotSpot: cursorHotSpot, frames: 1, duration: 0, images: mode == .dot ? dotImages : blankImages)
+        var ok = false
+        for key in targets where read(backupPrefix + key) != nil {
+            if write(key, snap, instantly: true) { ok = true }
+        }
+        if ok { currentMode = mode }
+    }
+
+    /// Re-applies the active custom cursor if macOS reset it (e.g. display wake or accessibility theme change).
+    static func refreshIfReset() {
+        guard currentMode != .arrow, hardwareSupported else { return }
+        for key in targets where read(backupPrefix + key) != nil {
+            if let cur = read(key), cur.size != cursorSize {
+                apply(currentMode, force: true)
+                return
+            }
+        }
+    }
+
+    static func restore() {
+        if fallbackHidden { CGDisplayShowCursor(CGMainDisplayID()); fallbackHidden = false }
+        if hardwareSupported {
+            // Pass 1: write all backed-up cursors back (handles Arrow -> ArrowS aliasing on macOS 26+).
+            var restored: [(key: String, bkey: String, size: CGSize)] = []
+            for key in targets {
+                let bkey = backupPrefix + key
+                guard let bk = read(bkey) else { continue }
+                if write(key, bk, instantly: true) { restored.append((key, bkey, bk.size)) }
+            }
+            // Pass 2: verify readback before removing global backups from WindowServer.
+            for item in restored {
+                if let check = read(item.key), check.size == item.size {
+                    _ = item.bkey.withCString { removeCursor?(conn, $0, true) }
+                }
+            }
+        }
+        currentMode = .arrow
+    }
+
+    private static func makeDot(scale: Int) -> CGImage? {
+        let pt = 16, px = pt * scale
+        guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: px * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let s = CGFloat(scale)
+        ctx.scaleBy(x: s, y: s)
+        ctx.saveGState()
+        ctx.setShadow(offset: .zero, blur: 3.0 * s, color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.30))
+        ctx.setFillColor(CGColor(srgbRed: 0.25, green: 0.25, blue: 0.25, alpha: 0.95))
+        ctx.fillEllipse(in: CGRect(x: 3.5, y: 3.5, width: 9, height: 9))
+        ctx.restoreGState()
+        ctx.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        ctx.setLineWidth(1.5)
+        ctx.strokeEllipse(in: CGRect(x: 4.25, y: 4.25, width: 7.5, height: 7.5))
+        return ctx.makeImage()
+    }
+
+    private static func makeBlank(scale: Int) -> CGImage? {
+        let px = 16 * scale
+        guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: px * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        return ctx.makeImage()
+    }
 }
 
 enum SystemVolume {
@@ -53,12 +219,12 @@ final class Overlay: NSObject {
     let follower = Follower()
     private let cat = CatView(frame: .zero)
     private let win = overlayWindow(CGSize(width: 100, height: 100), level: 2001)
-    private let dotWin = overlayWindow(CGSize(width: 96, height: 96), level: 2002)
-    private let dot = CALayer(), glyph = CALayer()
-    private var link: CADisplayLink?, before: CFTimeInterval = 0, slow: Double = 0, tick = 0
+    private var link: CADisplayLink?, linkMaxFPS = 0, before: CFTimeInterval = 0, slow: Double = 0, pollTick = 0
     private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
-    private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, observers: [NSObjectProtocol] = []
-    private var arrowSig = "", glyphSig = ""
+    private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false
+    private var workspaceObservers: [NSObjectProtocol] = [], appObservers: [NSObjectProtocol] = []
+    private let pollQueue = DispatchQueue(label: "local.catcursor.poll", qos: .utility)
+    private var polling = false
     let yarn = Yarn(), power = PowerLayer()
     /// Self-test only: replaces the real mouse.
     var script: ((Double) -> MouseSample?)?
@@ -69,45 +235,56 @@ final class Overlay: NSObject {
     override init() {
         super.init()
         win.contentView = cat
-        let v = NSView(); v.wantsLayer = true; dotWin.contentView = v
-        dot.bounds = CGRect(x: 0, y: 0, width: 9, height: 9); dot.cornerRadius = 4.5; dot.position = CGPoint(x: 48, y: 48)
-        dot.borderWidth = 1.5; dot.borderColor = NSColor.white.cgColor; dot.backgroundColor = NSColor(white: 0.25, alpha: 0.95).cgColor
-        dot.shadowOpacity = 0.3; dot.shadowRadius = 1.5; dot.shadowOffset = .zero
-        v.layer!.addSublayer(dot); v.layer!.addSublayer(glyph)
     }
 
     func start() {
         guard !running else { return }
-        running = true; before = 0
+        running = true; before = 0; pollTick = 0
         counts = readCounts(); keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
-        volume = SystemVolume.read(); arrowSig = Self.signature(NSCursor.arrow)
+        volume = SystemVolume.read()
         follower.jump(to: CGPoint(x: NSEvent.mouseLocation.x + 60, y: NSEvent.mouseLocation.y + 30))
-        win.orderFrontRegardless(); dotWin.orderFrontRegardless()
+        win.orderFrontRegardless()
+        if script == nil, model.hidePointer {
+            SystemPointer.apply(model.showDot ? .dot : .hidden, force: true)
+        }
         let onScroll: (NSEvent) -> Void = { [weak self] e in self?.scroll += e.scrollingDeltaY == 0 ? e.scrollingDeltaX : e.scrollingDeltaY }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: onScroll) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { onScroll($0); return $0 }) { monitors.append(l) }
         let nc = NSWorkspace.shared.notificationCenter
-        observers = [nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
-                     nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) }]
+        workspaceObservers = [
+            nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
+            nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) },
+            nc.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in SystemPointer.refreshIfReset() }
+        ]
+        appObservers = [
+            NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+                SystemPointer.refreshIfReset()
+                self?.makeLink()
+            }
+        ]
         makeLink()
     }
     func stop() {
         guard running else { return }
         running = false; link?.invalidate(); link = nil
         monitors.forEach(NSEvent.removeMonitor); monitors = []
-        observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); observers = []
-        win.orderOut(nil); dotWin.orderOut(nil); power.hide(); yarn.remove(); SystemPointer.show()
+        workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); workspaceObservers = []
+        appObservers.forEach(NotificationCenter.default.removeObserver); appObservers = []
+        win.orderOut(nil); power.hide(); yarn.remove(); SystemPointer.restore()
     }
     private func makeLink() {
         link?.invalidate()
+        linkMaxFPS = currentMaxFPS()
         link = win.displayLink(target: self, selector: #selector(frame(_:)))
         link?.add(to: .main, forMode: .common)       // .common keeps the cat alive while menus are open
+    }
+    private func currentMaxFPS() -> Int {
+        max(60, min(120, win.screen?.maximumFramesPerSecond ?? NSScreen.main?.maximumFramesPerSecond ?? 60))
     }
 
     private func readCounts() -> [UInt32] {
         [.leftMouseDown, .rightMouseDown, .otherMouseDown].map { CGEventSource.counterForEventType(.combinedSessionState, eventType: $0) }
     }
-    private static func signature(_ c: NSCursor) -> String { "\(c.image.size)\(c.hotSpot)" }
 
     private func sample() -> MouseSample {
         var m = MouseSample(); m.p = NSEvent.mouseLocation
@@ -120,37 +297,37 @@ final class Overlay: NSObject {
         return m
     }
 
-    /// Things that only need checking a few times a second.
+    /// Things that only need checking a few times a second, run off the main thread so the animation never stutters.
     private func slowPoll() {
-        if let v = SystemVolume.read() { if let o = volume, abs(o - v) > 0.004 { volumeEvent = v }; volume = v }
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        menuOpen = list.contains { ($0[kCGWindowLayer as String] as? Int) == 101 }
-        // Only the arrow is replaced. Text, hand and resize pointers carry meaning, so show those as they are.
-        if model.showDot, let c = NSCursor.currentSystem {
-            let sig = Self.signature(c)
-            if sig != glyphSig {
-                glyphSig = sig
-                CATransaction.begin(); CATransaction.setDisableActions(true)
-                if sig == arrowSig { glyph.isHidden = true; dot.isHidden = false }
-                else {
-                    var r = CGRect(origin: .zero, size: c.image.size)
-                    glyph.contents = c.image.cgImage(forProposedRect: &r, context: nil, hints: [.ctm: NSAffineTransform(transform: AffineTransform(scale: 2))])
-                    glyph.frame = CGRect(x: 48 - c.hotSpot.x, y: 48 - (c.image.size.height - c.hotSpot.y), width: c.image.size.width, height: c.image.size.height)
-                    glyph.isHidden = false; dot.isHidden = true
+        pollTick += 1
+        if pollTick % 10 == 0 { SystemPointer.refreshIfReset() }
+        guard !polling else { return }
+        polling = true
+        let prevVolume = volume
+        pollQueue.async { [weak self] in
+            let v = SystemVolume.read()
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+            let hasMenu = list.contains { ($0[kCGWindowLayer as String] as? Int) == 101 }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.polling = false
+                guard self.running else { return }
+                if let v {
+                    if let o = prevVolume, abs(o - v) > 0.004 { self.volumeEvent = v }
+                    self.volume = v
                 }
-                CATransaction.commit()
+                self.menuOpen = hasMenu
             }
         }
     }
 
     @objc private func frame(_ l: CADisplayLink) {
         let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : min(0.05, now - before); before = now
-        tick += 1; slow += dt
+        slow += dt
         if slow > 0.2 { slow = 0; if script == nil { slowPoll() } }
         var m: MouseSample
         if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
 
-        if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps; follower.toy = model.toy
         let wasP = follower.pos
@@ -164,6 +341,12 @@ final class Overlay: NSObject {
         fade += ((typingHidden ? 0 : 1) - fade) * CGFloat(1 - exp(-10 * dt))
         win.alphaValue = fade * CGFloat(model.opacity)
 
+        // Hardware cursor replacement: zero lag, native display refresh rate; non-arrow system cursors remain native.
+        let pointerMode: SystemPointer.Mode = (script != nil || !model.hidePointer)
+            ? .arrow
+            : (model.showDot && !typingHidden ? .dot : .hidden)
+        SystemPointer.apply(pointerMode)
+
         let q = k * follower.shrink
         let sz = CGSize(width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k)
         let o = CGPoint(x: follower.pos.x - CGFloat(originU.x) * k, y: follower.pos.y - CGFloat(originU.y) * k)
@@ -174,16 +357,20 @@ final class Overlay: NSObject {
         else if o != win.frame.origin { win.setFrameOrigin(o) }
         cat.render(follower.anim, model.current)
         power.step(dt, model.current, follower, k: q, alpha: win.alphaValue)
-
-        let showDot = model.showDot && model.hidePointer && !typingHidden
-        dotWin.alphaValue = showDot ? 1 : 0
-        dotWin.setFrameOrigin(CGPoint(x: m.p.x - 48, y: m.p.y - 48))
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
-        // Napping costs next to nothing: drop the frame rate when little is happening.
+        // Rebuild display link if the cat moved onto a display with a different refresh rate.
+        let screenFPS = currentMaxFPS()
+        if screenFPS != linkMaxFPS { makeLink(); return }
+
+        // Napping costs next to nothing: drop the cat's frame rate when little is happening.
+        // The dot cursor runs in WindowServer's hardware plane and stays at full native refresh rate regardless.
+        let maxFPS = Float(screenFPS)
         let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing && follower.anim.act != .play
-        let want: Float = follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : 60)
-        if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
+        let want: Float = follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : maxFPS)
+        if l.preferredFrameRateRange.preferred != want {
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == maxFPS ? maxFPS : want, preferred: want)
+        }
     }
 
     var windowNumber: Int { win.windowNumber }
