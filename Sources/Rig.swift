@@ -121,10 +121,12 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     // Tail
     var tp = pose.hip + pose.tailBase, el = pose.tailUp, sd = pose.tailSide
     var tailBones = [flat(pose.hip), flat(tp)]
+    var tailCaps: [(V3, Float)] = []
     let short = s.animal == .bunny || s.animal == .bear
     if short {
         let n = pose.hip + V3(-hr * 0.95, 0, 4)
         add(n, 7 * s.tail, n + V3(-1, 0, 1), 7 * s.tail, s.animal == .bunny ? .white : .tail, k: 1)
+        tailCaps.append((n, 7 * s.tail))
     } else {
         let n = 18, seg = 60 * s.tail * (1 - pose.tuck * 0.55) / Float(n)
         for i in 0..<n {
@@ -136,7 +138,9 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
                 let thin = 5.2 - 2.2 * t
                 return thin + (s.fluff - 1) * 4.2 * sin(.pi * min(1, 0.12 + t * 0.86)) + (t == 0 ? 0.8 : 0)
             }
-            add(tp, rad(t0), q, rad(t1), .tail, k: i == 0 ? 7 : 1.5, up: V3(-1, 0, 0), t0: t0, t1: t1)
+            let r0 = rad(t0), r1 = rad(t1)
+            add(tp, r0, q, r1, .tail, k: i == 0 ? 7 : 1.5, up: V3(-1, 0, 0), t0: t0, t1: t1)
+            tailCaps.append(((tp + q) * 0.5, max(r0, r1)))
             tp = q; tailBones.append(flat(q))
             // Curls more towards the tip, with a slow wave running down it.
             let u = Float(i) / Float(n - 1), share = 7 / Float(n) * (0.55 + 0.9 * u)
@@ -162,15 +166,39 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(c + fw * 2, 2.6, c + fw * 2, 2.5, .white, k: 0)
         }
     case .cape:
-        // Three soft strands from the shoulders, close enough to read as one cloth.
+        // Three soft strands from the shoulders, kept together as one cloth and clear of the tail root.
         let back = simd_normalize(pose.hip - pose.chest), n = simd_mix(pose.chest, pose.head, V3(repeating: 0.3))
+        // Compute a cohesive cape sheet first, then test its center spine against the tail root (not the tall tip).
+        let baseRoot = pose.hip + pose.tailBase
+        let restBack = short ? Float(4) : Float(1.5)
+        var backOffset = simd_mix(restBack, 16, wind)
+        if !short && wind < 0.5 && !rolling {
+            // When standing/sitting, nudge the cape hem smoothly forward along the rump so it never slices the tail base.
+            let midHem = pose.hip + dorsal * (hr + 0.5) + back * backOffset + V3(-2.5, 0, -7)
+            let dRoot = simd_length(V3(midHem.x - baseRoot.x, 0, midHem.z - baseRoot.z))
+            let minGap: Float = 11.5 * max(1, s.tail * 0.7)
+            if dRoot < minGap { backOffset = max(-2, backOffset - (minGap - dRoot) * 0.85) }
+        }
+        // Check if the running cape hem gets close to the upper tail and gently lift the whole sheet above it.
+        var liftZ: Float = 0
+        if !short && wind >= 0.25 && !rolling {
+            let probe = pose.hip + dorsal * (hr + 0.5 + 9 * wind) + back * backOffset
+            for (tq, tr) in tailCaps.prefix(10) {
+                let horiz = hypot(probe.x - tq.x, probe.y - tq.y)
+                if horiz < tr + 7 {
+                    let needed = tq.z + tr + 6.5 - probe.z
+                    if needed > liftZ { liftZ = min(needed, 10) }
+                }
+            }
+        }
         for y in [Float(0), -1, 1] {
             let flap = sin(time * (4 + 13 * wind) + y * 1.3) * (0.6 + 4.4 * wind)
-            let a = n + V3(-3, y * 7, 3), b = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + dorsal * (hr + 1.5 + 5 * wind) + V3(0, y * 9, flap * 0.4)
-            var c = pose.hip + dorsal * (hr + 0.5 + 9 * wind) + back * (6 + 10 * wind) + V3(0, y * 12, flap)
-            var d = c + simd_mix(V3(-5, y * 2, -14), V3(-19, y * 3, 3) + V3(0, 0, -flap * 1.7), V3(repeating: wind))
+            let a = n + V3(-3, y * 7, 3)
+            let b = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + dorsal * (hr + 1.5 + 5 * wind) + V3(0, y * 9, flap * 0.4 + liftZ * 0.45)
+            var c = pose.hip + dorsal * (hr + 0.5 + 9 * wind) + back * backOffset + V3(0, y * 11, flap + liftZ)
+            var d = c + simd_mix(V3(-1.5, y * 1.5, -13), V3(-19, y * 3, 3) + V3(0, 0, -flap * 1.7), V3(repeating: wind))
             if !rolling { c.z = max(c.z, 7); d.z = max(d.z, 5) }
-            add(a, 5, b, 5.5, .acc, k: 3); add(b, 5.5, c, 6, .acc, k: 3); add(c, 6, d, 5, .acc, k: 3)
+            add(a, 5, b, 5.5, .acc, k: 3); add(b, 5.5, c, 5.5, .acc, k: 3); add(c, 5.5, d, 4.8, .acc, k: 3)
         }
         let f = simd_normalize(pose.head - pose.chest), fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = 12.4 * max(s.chub, hs), o = simd_mix(pose.chest, pose.head, V3(repeating: 0.4))
         var prev = o + fw * r * 0.9
