@@ -15,6 +15,7 @@ final class Follower {
     let anim = Animator()
     var pos = CGPoint(x: 400, y: 400)
     var size: CGFloat = 1                 // points per rig unit
+    var speedScale: Double = 1            // multiplier on follow damping
     var allowSleep = true
     var toy = Plaything.none              // what it plays with when nothing happens
     private(set) var shrink: CGFloat = 1
@@ -89,7 +90,7 @@ final class Follower {
         // Busy spinning or purring: stay put, but glide along if the pointer leaves.
         let pullIn = locked ? max(0, 1 - 90 / max(err, 1)) : 1
         if pullIn > 0 {
-            let f = CGFloat(1 - exp(-(m.left ? 22.0 : 11.0) * dt)) * pullIn
+            let f = CGFloat(1 - exp(-(m.left ? 22.0 : 11.0) * max(0.3, min(3.0, speedScale)) * dt)) * pullIn
             pos.x += ex * f; pos.y += ey * f
             speed = err * f / CGFloat(dt)
         }
