@@ -150,6 +150,9 @@ final class Overlay: NSObject {
         var m: MouseSample
         if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
 
+        let sharing: NSWindow.SharingType = model.hideInScreenshots ? .none : .readOnly
+        if win.sharingType != sharing { win.sharingType = sharing; dotWin.sharingType = sharing }
+        yarn.setSharingType(sharing); power.setSharingType(sharing)
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps; follower.toy = model.toy
@@ -207,6 +210,7 @@ final class Yarn: NSObject {
         win?.orderFrontRegardless(); place()
     }
     func remove() { win?.orderOut(nil); win = nil; view = nil }
+    func setSharingType(_ type: NSWindow.SharingType) { if let w = win, w.sharingType != type { w.sharingType = type } }
     func recolor() { view?.needsDisplay = true }
     func grab() { grabbed = true; v = .zero }
     private func place() { win?.setFrameOrigin(CGPoint(x: c.x - 32, y: c.y - 32)) }

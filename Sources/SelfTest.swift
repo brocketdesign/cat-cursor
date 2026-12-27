@@ -82,6 +82,8 @@ enum SelfTest {
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
             let q = Model(), was = (q.sounds, q.soundVolume); q.sounds = false; q.soundVolume = 0.3
             check("sound settings are remembered", { let r = Model(); return !r.sounds && r.soundVolume == 0.3 }()); (q.sounds, q.soundVolume) = was
+            let wasShot = q.hideInScreenshots; q.hideInScreenshots = true
+            check("screenshot setting is remembered", Model().hideInScreenshots); q.hideInScreenshots = wasShot
             let a = Model(); a.selected = "marmalade"; a.edit { $0.fur = "3366FF" }; a.edit { $0.name = "Blue" }
             check("editing a built-in makes one copy", a.custom.count == 1 && a.current.name == "Blue" && Style.builtins[1].fur == "F08C2E")
             a.save(); let b = Model(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)

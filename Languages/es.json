@@ -110,6 +110,7 @@
     "cursor.dot": "Mostrar un punto donde haces clic",
     "cursor.typing": "Apartarse mientras escribo",
     "cursor.naps": "Dormir cuando no estoy",
+    "cursor.hideInScreenshots": "Ocultar en capturas de pantalla",
     "cursor.sounds": "Efectos de sonido",
     "cursor.volume": "Volumen",
     "cursor.login": "Abrir al iniciar sesión",

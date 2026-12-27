@@ -116,6 +116,7 @@
     "cursor.dot": "Show a dot where you click",
     "cursor.typing": "Step aside while I type",
     "cursor.naps": "Nap when I'm away",
+    "cursor.hideInScreenshots": "Hide in screenshots",
     "cursor.sounds": "Sound effects",
     "cursor.volume": "Volume",
     "cursor.login": "Open when I log in",

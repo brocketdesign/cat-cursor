@@ -253,6 +253,7 @@ final class PowerLayer {
     private(set) var showing = false
     init() { win.contentView = view }
     var windowNumber: Int { win.windowNumber }
+    func setSharingType(_ type: NSWindow.SharingType) { if win.sharingType != type { win.sharingType = type } }
     func step(_ dt: Double, _ s: Style, _ f: Follower, k: CGFloat, alpha: CGFloat) {
         let a = f.anim, h = CGFloat(a.heading), paw = CGPoint(x: f.pos.x + cos(h) * 33 * k, y: f.pos.y + sin(h) * 33 * 0.42 * k)
         powers.step(dt, s.animal == .picture ? .none : s.power, style: s, feet: f.pos, k: k, act: a.act, cue: f.cue, paw: paw, quiet: alpha < 0.5)
