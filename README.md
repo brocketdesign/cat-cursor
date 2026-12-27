@@ -93,4 +93,4 @@ Inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.c
 
 ### Experimental Linux port
 
-The [Linux implementation](linux/README.md) builds on [PR #10](https://github.com/brocketdesign/cat-cursor/pull/10) and adds KDE Plasma Wayland support. An optional native KWin effect enables cursor replacement and mouse reactions. See the Linux README for setup, limitations and verification.
+The [Linux implementation](linux/README.md) builds on [PR #10](https://github.com/brocketdesign/cat-cursor/pull/10) and adds KDE Plasma Wayland support. A native KWin scene effect renders the KDE cursor without a full-screen overlay window and enables cursor replacement and mouse reactions. See the Linux README for setup, limitations and verification.

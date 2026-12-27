@@ -19,6 +19,8 @@ class Overlay final : public QRasterWindow {
     std::unique_ptr<KWinCursorSource> kwin;
     bool kde = KWinCursorSource::isKDE();
     void updatePosition(QPointF position);
+    QImage spriteImage;
+    void submitSprite(const QVariantMap &settings);
     QString socketPath;
     QProcess guard, volumeEvents;
     double heartbeat = -1, lastQuery = -1, volumeChange = -1;

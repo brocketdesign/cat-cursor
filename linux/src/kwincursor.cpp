@@ -7,6 +7,13 @@
 #include <QFile>
 #include <QDebug>
 #include <cmath>
+#include <QDBusUnixFileDescriptor>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <cstring>
 
 namespace {
 constexpr auto service = "org.kde.KWin";
@@ -52,8 +59,8 @@ bool KWinCursorSource::bridgeAvailable() {
     QDBusInterface bridge(service, bridgePath, bridgeInterface);
     bridge.setTimeout(500);
     if (!bridge.isValid()) return false;
-    const QDBusReply<bool> available = bridge.call("replacing");
-    return available.isValid();
+    const QDBusReply<int> version = bridge.call("protocol");
+    return version.isValid() && version.value() == CursorFrame::protocol;
 }
 
 bool KWinCursorSource::start() {
@@ -68,6 +75,7 @@ bool KWinCursorSource::start() {
     if (nativeBridge && !bus.connect(kwinOwner, bridgePath, bridgeInterface, "reaction",
                                      this, SLOT(receiveReaction(QString))))
         nativeBridge = false;
+    if (!nativeBridge || !beginFrames()) return false;
     if (!bus.registerObject(pointerPath, this, QDBusConnection::ExportScriptableSlots))
         return false;
     registered = true;
@@ -106,6 +114,8 @@ bool KWinCursorSource::start() {
 
 KWinCursorSource::~KWinCursorSource() {
     release();
+    if (frameBuffer) munmap(frameBuffer, CursorFrame::capacity);
+    if (frameFd >= 0) close(frameFd);
     if (loaded) {
         QDBusInterface scripting(service, scriptPath, scriptInterface);
         scripting.setTimeout(1500);
@@ -147,4 +157,43 @@ void KWinCursorSource::receiveReaction(const QString &reaction) {
     if (reaction == "left-down" || reaction == "left-up" || reaction == "right-down" ||
         reaction == "right-up" || reaction == "scroll")
         emit mouseReaction(reaction);
+}
+
+bool KWinCursorSource::beginFrames() {
+    frameFd = memfd_create("catcursor-sprite", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+    if (frameFd < 0 || ftruncate(frameFd, CursorFrame::capacity) != 0 ||
+        fcntl(frameFd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) < 0)
+        return false;
+    auto ptr = mmap(nullptr, CursorFrame::capacity, PROT_READ | PROT_WRITE, MAP_SHARED, frameFd, 0);
+    if (ptr == MAP_FAILED) return false;
+    frameBuffer = ptr;
+    QDBusInterface bridge(kwinOwner, bridgePath, bridgeInterface);
+    bridge.setTimeout(1500);
+    QDBusReply<bool> response = bridge.call("beginFrames", QVariant::fromValue(QDBusUnixFileDescriptor(frameFd)));
+    return response.isValid() && response.value();
+}
+
+bool KWinCursorSource::submit(const QImage &image, QRect bounds, QPointF origin, double dpr,
+                             bool replace, bool yarn, QPointF ball) {
+    if (!canSubmit() || bounds.isEmpty() || !image.rect().contains(bounds) ||
+        bounds.width()>CursorFrame::maxDimension || bounds.height()>CursorFrame::maxDimension)
+        return false;
+    // Copy only the alpha bounding rectangle, with no full-screen image or socket payload.
+    auto dest = static_cast<uchar *>(frameBuffer);
+    const size_t row = size_t(bounds.width())*4;
+    for (int y=0; y<bounds.height(); ++y)
+        std::memcpy(dest + size_t(y)*row, image.constScanLine(bounds.y()+y)+bounds.x()*4, row);
+    auto message = QDBusMessage::createMethodCall(kwinOwner, bridgePath, bridgeInterface, "submitFrame");
+    message << bounds.width() << bounds.height() << origin.x() << origin.y() << dpr
+            << replace << yarn << ball.x() << ball.y();
+    pendingFrame = true;
+    auto watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 1000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+        QDBusPendingReply<bool> result = *watcher;
+        pendingFrame = false;
+        const bool ok = !result.isError() && result.value();
+        emit frameAccepted(ok);
+        watcher->deleteLater();
+    });
+    return true;
 }

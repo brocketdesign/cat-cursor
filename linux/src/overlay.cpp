@@ -13,6 +13,7 @@
 /** @brief Subscribe to mouse events and ask Hyprland for accelerated coordinates. */
 Overlay::Overlay(Backend &backend) : model(backend) {
     clock.start();
+    if (!kde) {
     auto fmt = format();
     fmt.setAlphaBufferSize(8);
     setFormat(fmt);
@@ -25,8 +26,13 @@ Overlay::Overlay(Backend &backend) : model(backend) {
     layer->setKeyboardInteractivity(Layer::KeyboardInteractivityNone);
     layer->setAnchors(
         Layer::Anchors{Layer::AnchorLeft, Layer::AnchorRight, Layer::AnchorTop, Layer::AnchorBottom});
+    }
     resize(screen()->size());
     if (kde) {
+        if (!KWinCursorSource::bridgeAvailable()) {
+            qWarning("KDE requires the current native effect; no transparent fullscreen window will be opened.");
+            return;
+        }
         kwin = std::make_unique<KWinCursorSource>(this);
         connect(kwin.get(), &KWinCursorSource::moved, this, [this](QPointF p) {
             updatePosition(p - screen()->geometry().topLeft());
@@ -51,6 +57,10 @@ Overlay::Overlay(Backend &backend) : model(backend) {
                 motion.tap = now();
             }
             if (timer.interval() != 16) timer.start(16);
+        });
+        connect(kwin.get(), &KWinCursorSource::frameAccepted, this, [this](bool ok) {
+            if (ok) ++paintedFrames;
+            else if (kwin) kwin->release();
         });
         if (!kwin->start())
             qFatal("event=kwin_cursor_source_failed");
@@ -135,7 +145,7 @@ Overlay::Overlay(Backend &backend) : model(backend) {
     connect(&model, &Backend::changed, this, [this] {
         if (!model.active() || !model.data().value("replace").toBool())
             setReplacement(false);
-        setVisible(model.active());
+        if (!kde) setVisible(model.active());
         if (model.active()) {
             dirty = true;
             timer.start(16);
@@ -152,7 +162,7 @@ Overlay::Overlay(Backend &backend) : model(backend) {
     connect(&timer, &QTimer::timeout, this, &Overlay::tick);
     timer.setTimerType(Qt::PreciseTimer);
     timer.start(16);
-    show();
+    if (!kde) show();
     qInfo("event=overlay_started backend=%s", kde ? "kwin" : "hyprland");
 }
 /** @brief Keep the recovery process outside the application's systemd unit.
@@ -273,10 +283,6 @@ void Overlay::tick() {
         return;
     double t = now();
     auto settings = model.data();
-    if (kde && kwin && kwin->hasBridge() && t - heartbeat > .4 && isExposed() && paintedFrames > 0) {
-        kwin->renew(settings.value("replace").toBool());
-        heartbeat = t;
-    }
     if (!kde && isExposed() && settings.value("replace").toBool())
         setReplacement(true);
     if (replacing && t - heartbeat > .5 && (!pending || t - lastQuery < .5)) {
@@ -287,11 +293,15 @@ void Overlay::tick() {
     if (yarn && !motion.grabbed)
         motion.bounce({double(width()), double(height())}, std::min(.04, t - frame));
     frame = t;
-    int interval =
-        (t - std::max({motion.last, motion.tap, motion.roll, motion.voice}) > 2 && !yarn) ? 80 : 16;
+    const bool movingYarn = yarn && (motion.grabbed || QLineF(QPointF(),motion.speed).length() > 1.0);
+    int interval = (t - std::max({motion.last, motion.tap, motion.roll, motion.voice}) > 2 && !movingYarn) ? 80 : 16;
     if (timer.interval() != interval)
         timer.start(interval);
-    int r = settings.value("size").toInt() * 2 + (kde ? 20 : 0);
+    if (kde) {
+        if (kwin && kwin->canSubmit()) submitSprite(settings);
+        return;
+    }
+    int r = settings.value("size").toInt() * 2;
     QRect area(motion.pos.toPoint() - QPoint(r, r), QSize(2 * r, 2 * r));
     if (yarn)
         area = area.united(QRect(motion.ball.toPoint() - QPoint(17, 17), QSize(34, 34)));
@@ -335,7 +345,7 @@ void Overlay::updatePosition(QPointF position) {
     if (kde && !QRectF(QPointF(0, 0), QSizeF(size())).contains(position)) {
         motion.ready = false;
         if (kwin) kwin->release();
-        update();
+        if (!kde) update();
         return;
     }
     const double before = motion.dizzy, happy = motion.happy;
@@ -350,4 +360,44 @@ void Overlay::updatePosition(QPointF position) {
         motion.ball = motion.pos;
         motion.speed = motion.velocity * 38;
     }
+}
+
+void Overlay::submitSprite(const QVariantMap &s) {
+    const double scale = std::clamp(s.value("size").toDouble(),24.0,140.0) / 64.0;
+    const double dpr = std::clamp(screen()->devicePixelRatio(),1.0,2.0);
+    const int radius = int(std::ceil(118*scale))+20;
+    const int pixels = int(std::ceil(2*radius*dpr));
+    if (spriteImage.size() != QSize(pixels,pixels)) {
+        spriteImage=QImage(pixels,pixels,QImage::Format_ARGB32_Premultiplied);
+        spriteImage.setDevicePixelRatio(dpr);
+    }
+    spriteImage.fill(Qt::transparent);
+    QPainter p(&spriteImage);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.translate(radius,radius);
+    if (s.value("replace").toBool()) {
+        p.setPen(QPen(Qt::white,1.4));
+        p.setBrush(Qt::black);
+        p.drawEllipse(QPointF(),1.8,1.8);
+    } else {
+        p.translate(16,18);
+    }
+    p.scale(scale,scale);
+    if (s.value("animal") == "picture") p.translate(18,-21);
+    motion.viewportWidth = width();
+    drawPet(p,s,motion,frame);
+    p.end();
+    int left=pixels, top=pixels, right=-1, bottom=-1;
+    for(int y=0;y<pixels;++y) {
+        const auto row = reinterpret_cast<const QRgb*>(spriteImage.constScanLine(y));
+        for(int x=0;x<pixels;++x) if(qAlpha(row[x])) {
+            left=std::min(left,x); right=std::max(right,x);
+            top=std::min(top,y); bottom=std::max(bottom,y);
+        }
+    }
+    if (right<left || bottom<top) return;
+    const QRect bounds(QPoint(left,top),QPoint(right,bottom));
+    const QPointF screenOrigin = screen()->geometry().topLeft();
+    const QPointF origin = screenOrigin+motion.pos-QPointF(radius,radius)+QPointF(left/dpr,top/dpr);
+    kwin->submit(spriteImage,bounds,origin,dpr,s.value("replace").toBool(),s.value("yarn").toBool(),screenOrigin+motion.ball);
 }

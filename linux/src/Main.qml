@@ -135,7 +135,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             lineHeight: 1.35
-                            text: (backend.supportsReplacement ? qsTr("Double-click to call out. Shake gently for hearts or quickly for a tumble. Drag and release the yarn to throw it.") : qsTr("KDE keeps the original pointer visible. Shake gently for hearts or quickly for a tumble.")) + "\n\n" + qsTr("Hide keeps the cursor running. Open Cat Cursor again to return here.")
+                            text: (backend.supportsReplacement ? qsTr("Double-click to call out. Shake gently for hearts or quickly for a tumble. Drag and release the yarn to throw it.") : qsTr("KDE needs the matching native effect to show the desktop pet. The editor is still available.")) + "\n\n" + qsTr("Hide keeps the cursor running. Open Cat Cursor again to return here.")
                         }
                     }
                     ColumnLayout {

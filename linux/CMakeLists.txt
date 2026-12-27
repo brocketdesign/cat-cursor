@@ -65,7 +65,7 @@ if(CATCURSOR_KWIN_EFFECT)
   find_package(KWin REQUIRED)
   add_library(catcursorbridge MODULE kwin-effect/bridge.cpp)
   target_link_libraries(catcursorbridge PRIVATE KWin::kwin Qt6::DBus)
-  set_target_properties(catcursorbridge PROPERTIES PREFIX ""
+  set_target_properties(catcursorbridge PROPERTIES PREFIX "" OUTPUT_NAME "catcursor_scene"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins/kwin/effects/plugins")
   target_compile_options(catcursorbridge PRIVATE -Wall -Wextra)
 endif()

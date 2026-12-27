@@ -59,18 +59,18 @@ public:
         QDBusInterface effects("org.kde.KWin", "/Effects", "org.kde.kwin.Effects");
         effects.setTimeout(1500);
         if (!effects.isValid()) return;
-        const QDBusReply<bool> loaded = effects.call("isEffectLoaded", "catcursorbridge");
+        const QDBusReply<bool> loaded = effects.call("isEffectLoaded", "catcursor_scene");
         if (!loaded.isValid() || loaded.value()) return;
-        const QDBusReply<bool> supported = effects.call("isEffectSupported", "catcursorbridge");
+        const QDBusReply<bool> supported = effects.call("isEffectSupported", "catcursor_scene");
         if (!supported.isValid() || !supported.value()) return;
-        const QDBusReply<bool> result = effects.call("loadEffect", "catcursorbridge");
+        const QDBusReply<bool> result = effects.call("loadEffect", "catcursor_scene");
         owned = result.isValid() && result.value();
     }
     ~KWinEffectSession() {
         if (!owned) return;
         QDBusInterface effects("org.kde.KWin", "/Effects", "org.kde.kwin.Effects");
         effects.setTimeout(1500);
-        effects.call("unloadEffect", "catcursorbridge");
+        effects.call("unloadEffect", "catcursor_scene");
     }
 };
 

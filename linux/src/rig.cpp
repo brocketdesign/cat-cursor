@@ -291,7 +291,7 @@ void renderRig(QPainter &p, const QVariantMap &s, const Motion &m, double t) {
             y = 38;
         if (m.pos.x() < 40)
             x = 28;
-        if (m.pos.x() > p.device()->width() - 40)
+        if (m.pos.x() > (m.viewportWidth > 0 ? m.viewportWidth : p.device()->width()) - 40)
             x = -28;
         p.translate(x, y);
     }

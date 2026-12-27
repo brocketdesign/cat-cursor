@@ -50,13 +50,16 @@ Review its line ranges when changing `Pose.cs`, `Rig.cs` or `cat.hlsl`.
 
 ## KDE Plasma Wayland
 
-The KDE support uses KWin's documented scripting API (`workspace.cursorPosChanged`)
-and a click-through layer-shell window. The temporary script is loaded only while
-the application runs and is unloaded at normal shutdown. It does not request
-`/dev/input` access or persist compositor configuration. Coordinates never go
-to a server or log. Without the optional native effect, the pet follows the
-pointer while the normal cursor remains visible. Click/wheel reactions and
-pointer replacement are disabled in that fallback.
+KDE support uses KWin's scripting API (`workspace.cursorPosChanged`) and a
+native compositor scene effect. The app renders a small alpha-cropped sprite
+through a sealed-size memfd shared-memory buffer, with one frame in flight;
+KWin draws it as an ImageItem in its scene, not a transparent full-screen
+window. This avoids forced blur from effects such as Better Blur DX without
+changing their settings. The temporary pointer script and effect lease are
+session-scoped. No `/dev/input` access is required and pointer coordinates
+are not sent to a server. Without the matching native scene effect
+(`catcursor_scene`, frame protocol 2), only the editor is available; no overlay
+is created and the normal cursor remains visible.
 
 Build the Qt companion as usual, then launch from the checkout:
 
@@ -64,8 +67,9 @@ Build the Qt companion as usual, then launch from the checkout:
     cmake --build linux/build -j4
     linux/build/catcursor
 
-For complete pointer replacement and button/wheel reactions, build the optional
-effect against the exact active KWin development headers and version:
+For the KDE cursor overlay, pointer replacement, and button/wheel reactions,
+build the native effect against the exact active KWin development headers
+and version:
 
     cmake -S linux -B linux/build -DCATCURSOR_KWIN_EFFECT=ON
     cmake --build linux/build -j4
@@ -84,12 +88,12 @@ This installation usually requires administrator privileges; first verify that
 the configured Qt plugins directory matches the local distro. The effect can
 then be loaded explicitly for the current session:
 
-    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect catcursorbridge
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect catcursor_scene
     linux/build/catcursor
 
 Quit Cat Cursor before unloading:
 
-    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect catcursorbridge
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect catcursor_scene
 
 The effect accepts a short lease only from the D-Bus owner of Cat Cursor.
 It restores the pointer on app exit, after 1.8 seconds without a heartbeat,
@@ -113,9 +117,10 @@ the Linux editor includes the original animated rig, presets and yarn from PR #1
 The last command starts a private virtual KWin and D-Bus session on the local
 computer, without installing a plugin into the running desktop. It checks
 unauthorized lease denial, rendering, normal shutdown, heartbeat loss, and
-process crash recovery. The native effect was tested against KWin 6.8.4, not
-loaded into the user's main compositor. Older Plasma versions may require an
-API/ABI adaptation.
+process crash recovery. The native effect was tested against KWin 6.8.4 in a private compositor
+and visually verified on a real single-display Garuda KDE session with
+Better Blur DX enabled. Physical button/wheel reactions were not independently
+verified. Older Plasma versions may require an API/ABI adaptation.
 
 The source project has no top-level license file as of this revision. The MIT
 file in this directory describes the new Linux code only. Please seek upstream

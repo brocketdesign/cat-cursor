@@ -1,6 +1,6 @@
 {
   "KPlugin": {
-    "Id": "catcursorbridge",
+    "Id": "catcursor_scene",
     "Name": "Cat Cursor (pointer bridge)",
     "Description": "Session-local pointer reactions and crash-safe cursor visibility for Cat Cursor",
     "Category": "Appearance",

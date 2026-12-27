@@ -5,6 +5,7 @@
 
 struct Motion {
     QPointF pos, velocity, ball, speed;
+    double viewportWidth = 0;
     double last = 0, shake = 0, dizzy = -2, tap = -2, roll = -2, voice = -2, happy = -2, sit = -2;
     bool held = false, right = false, grabbed = false, ready = false;
     /** @brief Integrate pointer travel and accumulate quick reversals. */

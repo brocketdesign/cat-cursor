@@ -2,7 +2,7 @@
 # Never load the native extension into the user's real compositor.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-test -f "$root/build/plugins/kwin/effects/plugins/catcursorbridge.so"
+test -f "$root/build/plugins/kwin/effects/plugins/catcursor_scene.so"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir -m700 "$tmp/runtime" "$tmp/config" "$tmp/data" "$tmp/cache"
@@ -28,7 +28,7 @@ for i in $(seq 1 50); do
     kill -0 "$kwin" || { cat "$tmp/kwin.log"; exit 2; }
     sleep .2
 done
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect catcursorbridge | grep -x true
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect catcursor_scene | grep -x true
 method=local.CatCursor.KWinBridge
 bridge() { qdbus6 org.kde.KWin /CatCursorBridge "$method.$@"; }
 test "$(bridge replacing)" = false
@@ -80,6 +80,6 @@ for i in $(seq 1 20); do
 done
 test "$(bridge replacing)" = false
 echo 'PASS: crashed app restored real cursor'
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect catcursorbridge >/dev/null
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect catcursor_scene >/dev/null
 echo 'PASS: nested KWin effect unloaded'
 INNER
