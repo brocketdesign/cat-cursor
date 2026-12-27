@@ -1,5 +1,6 @@
 import AppKit
 import CoreAudio
+import IOKit.pwr_mgt
 import QuartzCore
 
 /// Hides the real arrow system-wide. A background app needs this window-server property for the hide to stick.
@@ -24,6 +25,90 @@ enum SystemPointer {
         }
     }
     static func show() { if hidden > 0 { CGDisplayShowCursor(CGMainDisplayID()); hidden = 0 } }
+}
+
+/// Video players and browsers ask macOS to keep the screen on while something is playing.
+enum VideoPlayback {
+    /// Tools that keep the screen on by themselves, with nothing playing.
+    private static let keepAwake: Set = ["caffeinate", "Amphetamine", "KeepingYouAwake", "Lungo", "Theine"]
+    static var active: Bool { !players.isEmpty }
+    /// The programs that are keeping the screen on for something to watch.
+    static var players: [String] {
+        var out: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&out) == kIOReturnSuccess, let all = out?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return [] }
+        return all.compactMap { pid, held in
+            var buffer = [CChar](repeating: 0, count: 256)
+            let name = proc_name(pid.int32Value, &buffer, 256) > 0 ? String(cString: buffer) : ""
+            return held.contains { counts($0["AssertType"] as? String ?? "", from: name) } ? name : nil
+        }
+    }
+    static func counts(_ type: String, from program: String) -> Bool {
+        (type == "PreventUserIdleDisplaySleep" || type == "NoDisplaySleepAssertion") && !keepAwake.contains(program)
+    }
+}
+
+/// Is there a window filling the screen the pointer is on?
+enum FullScreen {
+    static func underPointer(_ list: [[String: Any]]) -> Bool {
+        guard let at = CGEvent(source: nil)?.location else { return false }
+        var id = CGDirectDisplayID(), found: UInt32 = 0
+        guard CGGetDisplaysWithPoint(at, 1, &id, &found) == .success, found > 0 else { return false }
+        let screen = CGDisplayBounds(id)
+        let notch = NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id }?.safeAreaInsets.top ?? 0
+        func bounds(_ w: [String: Any]) -> CGRect { (w[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero }
+        func layer(_ w: [String: Any]) -> Int { w[kCGWindowLayer as String] as? Int ?? -1 }
+        // On a screen with a notch a full-screen window starts below it, like a zoomed one, but without the menu bar.
+        let menuBar = list.contains { layer($0) == 24 && screen.contains(bounds($0).origin) }
+        return list.contains { w in
+            guard layer(w) == 0, (w[kCGWindowAlpha as String] as? Double ?? 1) > 0, (w[kCGWindowOwnerPID as String] as? Int32) != getpid() else { return false }
+            return fills(bounds(w), screen: screen, notch: notch, menuBar: menuBar)
+        }
+    }
+    static func fills(_ window: CGRect, screen: CGRect, notch: CGFloat, menuBar: Bool) -> Bool {
+        guard abs(window.minX - screen.minX) < 2, abs(window.width - screen.width) < 2, abs(window.maxY - screen.maxY) < 2 else { return false }
+        return abs(window.minY - screen.minY) < 2 || notch > 0 && !menuBar && window.minY - screen.minY <= notch + 8
+    }
+}
+
+/// A puff of little stars where the sleeping character was.
+final class Sparkles {
+    private let side: CGFloat = 260
+    private lazy var win: NSWindow = { let w = overlayWindow(CGSize(width: side, height: side), level: 2001); let v = NSView(); v.wantsLayer = true; w.contentView = v; return w }()
+    private var gone: DispatchWorkItem?
+    var windowNumber: Int { win.windowNumber }
+
+    func burst(at p: CGPoint, scale k: CGFloat) {
+        hide()
+        guard let root = win.contentView?.layer else { return }
+        win.setFrameOrigin(CGPoint(x: p.x - side / 2, y: p.y - side / 2)); win.orderFrontRegardless()
+        let mid = CGPoint(x: side / 2, y: side / 2), now = CACurrentMediaTime()
+        let colors: [NSColor] = [NSColor(red: 1, green: 0.82, blue: 0.30, alpha: 1), NSColor(red: 1, green: 0.62, blue: 0.75, alpha: 1), NSColor(red: 0.66, green: 0.80, blue: 1, alpha: 1), .white]
+        func move(_ key: String, _ from: Any, _ to: Any) -> CABasicAnimation { let a = CABasicAnimation(keyPath: key); a.fromValue = from; a.toValue = to; return a }
+        func run(_ l: CALayer, _ parts: [CAAnimation], delay: Double, time: Double) {
+            let g = CAAnimationGroup(); g.animations = parts; g.beginTime = now + delay; g.duration = time; g.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            l.opacity = 0; l.add(g, forKey: "puff"); root.addSublayer(l)
+        }
+        let ring = CAShapeLayer(); ring.frame = root.bounds; ring.fillColor = nil; ring.strokeColor = colors[0].cgColor; ring.lineWidth = 3
+        ring.path = CGPath(ellipseIn: CGRect(x: mid.x - 46 * k, y: mid.y - 46 * k, width: 92 * k, height: 92 * k), transform: nil)
+        ring.shadowColor = colors[0].cgColor; ring.shadowOpacity = 1; ring.shadowRadius = 8; ring.shadowOffset = .zero
+        run(ring, [move("transform.scale", 0.2, 1.5), move("opacity", 0.9, 0)], delay: 0, time: 0.9)
+        for i in 0..<28 {
+            let r = CGFloat.random(in: 5...12) * max(0.7, k), path = CGMutablePath()
+            path.move(to: CGPoint(x: 0, y: r))
+            for (x, y) in [(r, 0), (0, -r), (-r, 0), (0, r)] as [(CGFloat, CGFloat)] { path.addQuadCurve(to: CGPoint(x: x, y: y), control: .zero) }
+            let star = CAShapeLayer(), c = colors[i % colors.count]; star.path = path; star.fillColor = c.cgColor; star.position = mid
+            star.shadowColor = c.cgColor; star.shadowOpacity = 0.9; star.shadowRadius = 5; star.shadowOffset = .zero
+            let a = CGFloat(i) / 28 * 2 * .pi + .random(in: -0.2...0.2), d = CGFloat.random(in: 35...85) * max(0.8, k)
+            let end = CGPoint(x: mid.x + cos(a) * d, y: mid.y + sin(a) * d * 0.7 + .random(in: 15...55))
+            run(star, [move("position", NSValue(point: mid), NSValue(point: end)), move("transform.scale", 1.2, 0.1), move("transform.rotation.z", 0, CGFloat.random(in: -3...3)), move("opacity", 1, 0)], delay: .random(in: 0...0.45), time: .random(in: 0.9...1.4))
+        }
+        let w = DispatchWorkItem { [weak self] in self?.hide() }; gone = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.1, execute: w)
+    }
+    func hide() {
+        gone?.cancel(); gone = nil
+        win.contentView?.layer?.sublayers?.forEach { $0.removeFromSuperlayer() }; win.orderOut(nil)
+    }
 }
 
 enum SystemVolume {
@@ -56,10 +141,13 @@ final class Overlay: NSObject {
     private let dotWin = overlayWindow(CGSize(width: 96, height: 96), level: 2002)
     private let dot = CALayer(), glyph = CALayer()
     private var link: CADisplayLink?, before: CFTimeInterval = 0, slow: Double = 0, tick = 0
-    private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
+    private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, cinema: Double = 0, fade: CGFloat = 1
     private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, observers: [NSObjectProtocol] = []
     private var arrowSig = "", glyphSig = ""
-    let yarn = Yarn(), power = PowerLayer()
+    let yarn = Yarn(), power = PowerLayer(), sparkles = Sparkles()
+    /// A full-screen video is playing where the pointer is. The test sets it by hand.
+    var filmOn = false
+    private let dozeFor = 6.0, vanishFor = 1.4
     /// Self-test only: replaces the real mouse.
     var script: ((Double) -> MouseSample?)?
     private var scriptT = 0.0
@@ -96,7 +184,7 @@ final class Overlay: NSObject {
         running = false; link?.invalidate(); link = nil
         monitors.forEach(NSEvent.removeMonitor); monitors = []
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); observers = []
-        win.orderOut(nil); dotWin.orderOut(nil); power.hide(); yarn.remove(); SystemPointer.show()
+        win.orderOut(nil); dotWin.orderOut(nil); power.hide(); yarn.remove(); sparkles.hide(); cinema = 0; filmOn = false; SystemPointer.show()
     }
     private func makeLink() {
         link?.invalidate()
@@ -116,7 +204,8 @@ final class Overlay: NSObject {
         m.leftClicks = Int(c[0] &- counts[0]); m.rightClicks = Int(c[1] &- counts[1]); m.otherClicks = Int(c[2] &- counts[2]); counts = c
         m.scroll = scroll; scroll = 0; m.volume = volumeEvent; volumeEvent = nil
         m.busy = CACurrentMediaTime() < busyUntil; m.small = menuOpen
-        m.typed = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown) != keys
+        let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+        m.typed = kc != keys; keys = kc
         return m
     }
 
@@ -124,6 +213,7 @@ final class Overlay: NSObject {
     private func slowPoll() {
         if let v = SystemVolume.read() { if let o = volume, abs(o - v) > 0.004 { volumeEvent = v }; volume = v }
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        filmOn = model.hideVideo && FullScreen.underPointer(list) && VideoPlayback.active
         menuOpen = list.contains { ($0[kCGWindowLayer as String] as? Int) == 101 }
         // Only the arrow is replaced. Text, hand and resize pointers carry meaning, so show those as they are.
         if model.showDot, let c = NSCursor.currentSystem {
@@ -151,42 +241,62 @@ final class Overlay: NSObject {
         if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
 
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
+        let want = step(dt, m)
+        if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
+    }
+
+    /// Moves everything on by one frame and returns the frame rate it needs now. The test calls it with its own mouse.
+    @discardableResult
+    func step(_ dt: Double, _ m: MouseSample, draw: ((Animator, Style) -> Void)? = nil) -> Float {
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps; follower.toy = model.toy
         let wasP = follower.pos
         follower.step(dt, m)
-        if script == nil, let c = follower.cue { model.sound(c) }
+        // A full-screen film and a resting mouse: lie down when the player's controls go, sleep a little, then vanish in stars.
+        let watching = filmOn && model.hideVideo && follower.idle > 3
+        let was = cinema; cinema = watching ? cinema + dt : 0
+        follower.bedtime = watching
+        let v = CGFloat(max(0, min(1, (cinema - dozeFor) / vanishFor))), leaving = v * v * (3 - 2 * v)
+        if watching, yarn.present { yarn.remove() }
+        if was <= dozeFor, cinema > dozeFor { sparkles.burst(at: CGPoint(x: follower.pos.x, y: follower.pos.y + 28 * k), scale: k) }
+        if cinema == 0, was > 0 { sparkles.hide() }
+        if script == nil, draw == nil, !watching, let c = follower.cue { model.sound(c) }
 
         // Step aside while typing, like the normal pointer does.
-        let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
-        if kc != keys { keys = kc; if model.hideTyping, script == nil, follower.idle > 0.3 { typingHidden = true } }
+        if m.typed, model.hideTyping, script == nil, follower.idle > 0.3 { typingHidden = true }
         if follower.idle < 0.05 || follower.calm > 30 && follower.anim.act == .play { typingHidden = false }      // the typing is long over: come back and play
-        fade += ((typingHidden ? 0 : 1) - fade) * CGFloat(1 - exp(-10 * dt))
-        win.alphaValue = fade * CGFloat(model.opacity)
+        if watching { typingHidden = false }         // the key that started the film must not hide the bedtime
+        let away = typingHidden
+        fade += ((away ? 0 : 1) - fade) * CGFloat(1 - exp(-10 * dt))
+        if v >= 1 { fade = 0 }                        // so that it fades back in when the mouse moves
+        win.alphaValue = fade * CGFloat(model.opacity) * (1 - leaving)
 
-        let q = k * follower.shrink
+        let r = follower.shrink * (1 - 0.6 * leaving), q = k * r, lift = 34 * k * leaving
         let sz = CGSize(width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k)
         let o = CGPoint(x: follower.pos.x - CGFloat(originU.x) * k, y: follower.pos.y - CGFloat(originU.y) * k)
-        if q < k * 0.995 {     // smaller over menus: shrink the whole canvas around the feet
-            let r = follower.shrink
-            win.setFrame(CGRect(x: follower.pos.x - CGFloat(originU.x) * q, y: follower.pos.y - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r), display: false)
-        } else if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
-        else if o != win.frame.origin { win.setFrameOrigin(o) }
-        cat.render(follower.anim, model.current)
+        let vanished = v >= 1                         // nothing to see, so nothing to move or draw
+        if !vanished {
+            if q < k * 0.995 {     // smaller over menus: shrink the whole canvas around the feet
+                win.setFrame(CGRect(x: follower.pos.x - CGFloat(originU.x) * q, y: follower.pos.y + lift - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r), display: false)
+            } else if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
+            else if o != win.frame.origin { win.setFrameOrigin(o) }
+            if let draw { draw(follower.anim, model.current) } else { cat.render(follower.anim, model.current) }
+        }
         power.step(dt, model.current, follower, k: q, alpha: win.alphaValue)
 
-        let showDot = model.showDot && model.hidePointer && !typingHidden
+        let showDot = model.showDot && model.hidePointer && !away && !watching
         dotWin.alphaValue = showDot ? 1 : 0
         dotWin.setFrameOrigin(CGPoint(x: m.p.x - 48, y: m.p.y - 48))
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
         // Napping costs next to nothing: drop the frame rate when little is happening.
-        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing && follower.anim.act != .play
-        let want: Float = follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : 60)
-        if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
+        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing && follower.anim.act != .play && !(v > 0 && v < 1)
+        if vanished, !yarn.moving, !power.showing { return 15 }
+        return follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : 60)
     }
 
     var windowNumber: Int { win.windowNumber }
+    var opacityNow: (cat: CGFloat, dot: CGFloat) { (win.alphaValue, dotWin.alphaValue) }
 }
 
 /// A ball of yarn that lives on the screen. Drag it, throw it, or let the cat bump into it.

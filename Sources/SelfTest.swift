@@ -7,7 +7,7 @@ import simd
 enum SelfTest {
     /// Runs the follower without any window and checks each reaction.
     static func logic() -> Bool {
-        var ok = true
+        _ = NSApplication.shared; var ok = true       // the overlay's windows need it
         func check(_ n: String, _ b: Bool, _ note: String = "") { print(b ? "PASS" : "FAIL", n, note); ok = ok && b }
         func run(_ secs: Double, _ f: Follower, _ g: (Double, Int) -> MouseSample) -> Set<Act> { var s = Set<Act>(); for i in 0..<Int(secs * 60) { f.step(1 / 60, g(Double(i) / 60, i)); s.insert(f.anim.act) }; return s }
         func at(_ x: CGFloat, _ y: CGFloat) -> MouseSample { var m = MouseSample(); m.p = CGPoint(x: x, y: y); return m }
@@ -31,6 +31,22 @@ enum SelfTest {
         f = fresh(); for _ in 0..<40 { var m = at(900, 500); m.leftClicks = 1; f.step(0.5, m) }
         check("survives a slow computer", simd_length(f.anim.pose.head) < 95)
         f = fresh(); check("slow move walks", run(1, f) { t, _ in at(500 + 90 * t, 500) }.contains(.walk))
+        f = fresh(); f.allowSleep = false; f.bedtime = true; _ = run(3, f) { _, _ in at(500, 500) }
+        check("lies down for a film, even with naps off", f.anim.act == .sleep, f.anim.act.rawValue)
+        f.bedtime = false; check("wakes when the mouse moves", run(0.5, f) { t, _ in at(500 + 90 * t, 500) }.contains { $0 != .sleep })
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        func fills(_ y: CGFloat, _ h: CGFloat, notch: CGFloat = 0, menuBar: Bool = false) -> Bool { FullScreen.fills(CGRect(x: 0, y: y, width: 1512, height: h), screen: screen, notch: notch, menuBar: menuBar) }
+        check("a full-screen window fills the screen", fills(0, 982))
+        check("a zoomed window below the menu bar does not", !fills(25, 957, menuBar: true))
+        check("full screen under a notch counts", fills(38, 944, notch: 38))
+        check("a zoomed window under a notch does not", !fills(38, 944, notch: 38, menuBar: true))
+        check("half a screen does not", !FullScreen.fills(CGRect(x: 0, y: 0, width: 756, height: 982), screen: screen, notch: 0, menuBar: false))
+        check("a playing video counts", VideoPlayback.counts("NoDisplaySleepAssertion", from: "Google Chrome") && VideoPlayback.counts("PreventUserIdleDisplaySleep", from: "VLC"))
+        check("keeping only the computer awake does not", !VideoPlayback.counts("PreventUserIdleSystemSleep", from: "coreaudiod"))
+        let awake = Process(); awake.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate"); awake.arguments = ["-d", "-t", "5"]
+        if (try? awake.run()) != nil {
+            Thread.sleep(forTimeInterval: 0.5); check("caffeinate is not a video", !VideoPlayback.players.contains("caffeinate"), "\(VideoPlayback.players)"); awake.terminate()
+        }
         f = fresh(); check("left click", run(0.1, f) { _, i in var m = at(500, 500); m.leftClicks = i == 2 ? 1 : 0; return m }.contains(.leftPaw))
         f = fresh(); check("right click", run(0.1, f) { _, i in var m = at(500, 500); m.rightClicks = i == 2 ? 1 : 0; return m }.contains(.rightPaw))
         f = fresh(); check("middle click", run(0.1, f) { _, i in var m = at(500, 500); m.otherClicks = i == 2 ? 1 : 0; return m }.contains(.bothPaws))
@@ -119,6 +135,28 @@ enum SelfTest {
                 p?.close(); p?.close(); check("the menu closes once", gone == 1, "\(gone)"); p = nil; NSStatusBar.system.removeStatusItem(bar)
             }
             Lang.use("en")
+        }
+        // A film: awake, asleep, gone, and back when the mouse moves
+        if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
+            let m = Model(); m.selected = "midnight"; m.opacity = 1; m.hidePointer = true; m.showDot = true; m.hideVideo = true
+            let o = Overlay(); o.model = m; o.follower.jump(to: CGPoint(x: 500, y: 500))
+            var draws = 0, fps: Float = 0
+            func play(_ secs: Double, _ x: (Int) -> CGFloat = { _ in 500 }) {
+                for i in 0..<Int(secs * 60) { fps = o.step(1 / 60, at(x(i), 500)) { _, _ in draws += 1 } }
+            }
+            o.filmOn = true; play(2)
+            check("film: still awake at first", o.follower.anim.act != .sleep && o.opacityNow.cat > 0.9 && o.opacityNow.dot == 1, "\(o.follower.anim.act) \(o.opacityNow)")
+            play(4)
+            check("film: asleep and still there, the dot gone", o.follower.anim.act == .sleep && o.opacityNow.cat > 0.9 && o.opacityNow.dot == 0, "\(o.follower.anim.act) \(o.opacityNow)")
+            play(6); draws = 0; play(1)
+            check("film: vanished, and no longer drawn", o.opacityNow.cat == 0 && draws == 0 && fps == 15, "alpha \(o.opacityNow.cat), draws \(draws), fps \(fps)")
+            draws = 0; play(0.5) { 500 + CGFloat($0) * 4 }
+            check("film: comes back when the mouse moves", o.opacityNow.cat > 0.9 && o.opacityNow.dot == 1 && draws > 0, "\(o.opacityNow), draws \(draws)")
+            m.hideVideo = false; play(12) { _ in 620 }
+            check("film: stays when the switch is off", o.opacityNow.cat > 0.9, "alpha \(o.opacityNow.cat)")
+            m.hideVideo = true; o.filmOn = false; play(12) { _ in 620 }
+            check("film: stays when nothing is playing", o.opacityNow.cat > 0.9, "alpha \(o.opacityNow.cat)")
+            o.sparkles.hide(); o.yarn.remove(); o.power.hide()
         }
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)

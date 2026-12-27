@@ -29,6 +29,7 @@ final class Follower {
     private var reversals: [(at: Double, speed: Double)] = [], dirX: CGFloat = 0, runX: CGFloat = 0, runStart: Double = 0
     private var clock: Double = 0, cooldown: Double = 0, nextStretch = 14.0
     private(set) var calm: Double = 0
+    var bedtime = false                   // a film is on: lie down, whatever the nap setting says
     private var playFrom = 12.0, playFor = 15.0     // calm: no mouse and no keyboard
 
     func step(_ dt: Double, _ m: MouseSample) {
@@ -124,6 +125,7 @@ final class Follower {
             else { anim.play(unit > (act == .run ? 190 : 260) ? .run : .walk) }
         }
         else if m.busy { anim.play(.loading) }
+        else if bedtime, idle > 1 { anim.play(.sleep) }
         else if act == .sleep, idle < 0.1 { anim.play(.wake) }
         else if idle > (toy == .none ? 40 : 80), allowSleep { anim.play(.sleep) }
         else if toy != .none, calm > playFrom {

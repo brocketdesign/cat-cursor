@@ -33,6 +33,10 @@ The app asks for no permissions and never goes online. On a Mac, to turn the cat
 
 Clicks, scrolling, purring and dizzy falls have soft sound effects, and each animal has its own voice. Turn them on or off in the app's icon menu, or set the volume in the **Cursor** tab.
 
+On a Mac, when a video plays in full screen and you leave the mouse alone, your cat lies down, naps for a few seconds and disappears in a puff of stars. Move the mouse and it is back. You can switch this off in the **Cursor** tab.
+
+![The cat lies down, naps, disappears in stars and comes back when the mouse moves](docs/film.gif)
+
 It also has a ball of yarn you can throw around the screen (in the same menu).
 
 ## Toys
