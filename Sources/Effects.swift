@@ -2,7 +2,8 @@ import AppKit
 
 /// Hand-drawn extras around the character: speech bubble, Zzz, hearts, stars, tap marks.
 enum Effects {
-    static func active(_ a: Animator) -> Bool {
+    static func active(_ a: Animator, _ s: Style? = nil) -> Bool {
+        if s?.animal == .vader { return true }
         if a.toyShow > 0.02 { return true }
         switch a.act {
         case .leftPaw, .rightPaw, .bothPaws, .sleep, .meow, .purr, .fall: return true
@@ -15,8 +16,10 @@ enum Effects {
         let accent = NSColor(hex: s.accent), white = NSColor(hex: "FAFAF7")
         c.setLineCap(.round); c.setLineJoin(.round)
         if a.toyShow > 0.02 { Plaything.draw(c, a) }
+        weapon(c, a, f, s)
         switch a.act {
         case .leftPaw, .rightPaw, .bothPaws:
+            if s.animal == .godzilla || s.animal == .vader { break }
             let k = (t - 0.09) / 0.3
             guard k > 0, k < 1 else { break }
             let p = CGPoint(x: CGFloat(f.paw.x), y: CGFloat(f.paw.y)), dir = CGFloat(a.heading)
@@ -33,6 +36,7 @@ enum Effects {
                 text(c, "Z", at: CGPoint(x: head.x + 12 + 17 * k + sin(k * 7) * 2, y: top + 2 + 36 * k), size: 9 + 9 * k, color: NSColor(white: 0.15, alpha: min(1, k * 6) * (1 - k)), halo: white, tilt: 0.15)
             }
         case .meow:
+            if s.animal == .godzilla { break }
             let pop = min(1, t / 0.13), out = max(0, (t - 0.88) / 0.22), k = (pop < 1 ? pop * 1.12 : 1) * (1 - out * 0.35)
             let size = (0.62 + 0.5 * CGFloat(a.loudness)) * k, alpha = 1 - out
             guard size > 0.05 else { break }
@@ -77,6 +81,41 @@ enum Effects {
                 for p in pts { let r: CGFloat = 1.5; c.setFillColor(.white); c.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)); c.setStrokeColor(col.cgColor); c.setLineWidth(0.7); c.strokeEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
             }
         }
+    }
+
+    // In-canvas beam and blade effects are attached to projected rig joints.
+    private static func weapon(_ c: CGContext, _ a: Animator, _ f: RigFrame, _ s: Style) {
+        guard s.animal == .godzilla || s.animal == .vader else { return }
+        let attack = a.act == .leftPaw || a.act == .rightPaw || a.act == .bothPaws
+        let start = CGPoint(x: CGFloat(f.attackBase.x), y: CGFloat(f.attackBase.y)), t = CGFloat(a.t)
+        var dx: CGFloat, dy: CGFloat, length: CGFloat, alpha: CGFloat = 1, width: CGFloat
+        if s.animal == .godzilla {
+            guard attack || a.act == .meow else { return }
+            let duration: CGFloat = a.act == .meow ? 1.1 : 0.42
+            alpha = min(1, t / 0.08) * min(1, max(0, duration - t) / 0.10)
+            guard alpha > 0 else { return }
+            let norm = max(0.08, hypot(CGFloat(f.attackDir.x), CGFloat(f.attackDir.y)))
+            dx = CGFloat(f.attackDir.x) / norm; dy = CGFloat(f.attackDir.y) / norm
+            length = 85 * min(1, t / 0.11); width = 8 + sin(t * 35) * 1.3
+        } else {
+            if a.act == .sleep && t > 0.5 { return }
+            let sign: CGFloat = cos(CGFloat(a.heading)) > 0 ? 1 : -1
+            let phase = attack ? min(1, t / 0.42) : 0
+            let angle = CGFloat.pi / 2 - sign * (0.30 + (attack ? sin(phase * .pi) * 1.9 : 0))
+            dx = cos(angle); dy = sin(angle); length = 49; width = 3.6
+        }
+        // Clip length to the overlay's existing bounds without enlarging the window.
+        if dx > 0.001 { length = min(length, (CGFloat(canvasW) - 10 - start.x) / dx) }
+        if dx < -0.001 { length = min(length, (10 - start.x) / dx) }
+        if dy > 0.001 { length = min(length, (CGFloat(canvasH) - 10 - start.y) / dy) }
+        if dy < -0.001 { length = min(length, (10 - start.y) / dy) }
+        guard length > 1 else { return }
+        let end = CGPoint(x: start.x + dx * length, y: start.y + dy * length)
+        let color = NSColor(hex: s.accent)
+        line(c, [start, end], color.withAlphaComponent(alpha * 0.18), width * 3.6, halo: nil)
+        line(c, [start, end], color.withAlphaComponent(alpha * 0.58), width * 1.9, halo: nil)
+        line(c, [start, end], color.withAlphaComponent(alpha), width, halo: nil)
+        line(c, [start, end], NSColor.white.withAlphaComponent(alpha), width * 0.44, halo: nil)
     }
 
     private static func line(_ c: CGContext, _ p: [CGPoint], _ col: NSColor, _ w: CGFloat, halo: NSColor?) {

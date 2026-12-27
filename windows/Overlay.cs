@@ -49,6 +49,57 @@ sealed class Ears : NativeWindow, IDisposable
     public void Dispose() => DestroyHandle();
 }
 
+/// Observes only wheel messages; never consumes input or installs a keyboard hook.
+/// A dedicated message loop keeps the callback responsive even during GPU work.
+sealed class WheelListener : IDisposable
+{
+    readonly Thread thread;
+    readonly ManualResetEventSlim ready = new ManualResetEventSlim(false);
+    readonly Native.MouseHook callback;
+    IntPtr hook; uint threadId; int pending;
+    public WheelListener()
+    {
+        callback = OnMouse;
+        thread = new Thread(Run) { IsBackground = true, Name = "cat wheel" };
+        thread.Start(); ready.Wait();
+    }
+    void Run()
+    {
+        try
+        {
+            threadId = Native.GetCurrentThreadId();
+            Native.PeekMessage(out _, IntPtr.Zero, 0, 0, 0); // create the thread's message queue
+            hook = Native.SetWindowsHookEx(14, callback, Native.GetModuleHandle(null), 0);
+        }
+        finally { ready.Set(); }
+        if (hook == IntPtr.Zero) return; // raw input remains available
+        try
+        {
+            while (Native.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+            {
+                Native.TranslateMessage(ref msg); Native.DispatchMessage(ref msg);
+            }
+        }
+        finally { Native.UnhookWindowsHookEx(hook); hook = IntPtr.Zero; }
+    }
+    IntPtr OnMouse(int code, IntPtr message, IntPtr data)
+    {
+        if (code == 0 && (message == (IntPtr)0x20A || message == (IntPtr)0x20E))
+        {
+            // MSLLHOOKSTRUCT.mouseData follows POINT (two 32-bit coordinates).
+            short delta = unchecked((short)(System.Runtime.InteropServices.Marshal.ReadInt32(data, 8) >> 16));
+            Interlocked.Add(ref pending, delta);
+        }
+        return Native.CallNextHookEx(IntPtr.Zero, code, message, data);
+    }
+    public double Drain() => Interlocked.Exchange(ref pending, 0) / 120.0 * 6;
+    public void Dispose()
+    {
+        if (thread.IsAlive) { Native.PostThreadMessage(threadId, 0x12, IntPtr.Zero, IntPtr.Zero); thread.Join(); }
+        ready.Dispose();
+    }
+}
+
 /// The cat on the screen. Runs on its own thread, so a busy settings window never makes it stutter.
 sealed class Overlay
 {
@@ -75,7 +126,7 @@ sealed class Overlay
     void Loop()
     {
         Native.timeBeginPeriod(1);
-        using (var win = new Layer(false)) using (var ears = new Ears())
+        using (var win = new Layer(false)) using (var ears = new Ears()) using (var wheel = new WheelListener())
         {
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
@@ -102,14 +153,17 @@ sealed class Overlay
                     var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
                     if (!away) win.Raise();     // the taskbar comes forward whenever it is used
                 }
+                // Prefer the wheel-message total when present, avoiding double counting raw input in the same frame.
+                double wheelScroll = wheel.Drain();
+                double scrollDelta = wheelScroll != 0 ? wheelScroll : ears.scroll;
                 // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
                 // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
-                var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li); bool typed = li.time != lastInput && ears.events == 0; lastInput = li.time;
+                var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li); bool typed = li.time != lastInput && ears.events == 0 && scrollDelta == 0; lastInput = li.time;
                 MouseSample m;
                 if (script != null) { scripted += dt; if (!(script(scripted) is MouseSample x)) { done?.Invoke(); return; } m = x; }
                 else
                 {
-                    m = new MouseSample { p = new P2(at.x / S, -at.y / S), left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = ears.scroll, volume = said, busy = busy, small = menu, typed = typed };
+                    m = new MouseSample { p = new P2(at.x / S, -at.y / S), left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = scrollDelta, volume = said, busy = busy, small = menu, typed = typed };
                     said = null;
                 }
                 if (typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;

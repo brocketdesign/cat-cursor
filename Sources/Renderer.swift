@@ -118,11 +118,17 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;                       // fox socks
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
-            float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
+            float d = w.info.w > 0 ? dEar : dEar2, low = (u.p3.z == 3 || u.p3.z == 6) ? 1.0 : smoothstep(.12, .5, T);
             col = mix(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
         }
     } else if (part == 10) col = u.acc.rgb * mix(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
     else if (part == 11) col = float3(.985, .98, .96) * mix(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
+    else if (part == 13) col = mix(u.fur2.rgb, mix(u.fur2.rgb, u.fur.rgb, .7), smoothstep(.72, .96, T));
+    else if (part == 14) col = u.fur2.rgb;
+    else if (part == 15) col = u.fur.rgb * mix(.72, 1.05, clamp(nrm.y * .5 + .5, 0.0, 1.0));
+    else if (part == 16) col = u.fur2.rgb;
+    else if (part == 17) col = u.inner.rgb;
+    else if (part == 18) col = u.acc.rgb;
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * mix(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 
     // Gently darker towards the ground, which gives light coats some volume
@@ -175,7 +181,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         }
     }
     if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4) && isHead && vF.z > -.25) { // nose, sits on the muzzle tip
-        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : .97));
+        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : (u.p3.z == 6 ? 1.34 : .97)));
         float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (reach > 1.05 ? .24 : .26)) * u.headC.w;
         float2 g = (p - c) / u.headC.w; float3 nc = reach > 1.05 ? float3(.1, .07, .07) : float3(.93, .50, .55);
         float w2 = (reach > 1.05 ? .15 : .085) * max(.55, abs(vF.z)), h2 = reach > 1.05 ? .11 : .06;

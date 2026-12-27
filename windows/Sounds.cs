@@ -9,7 +9,7 @@ using System.Threading;
 /// Short sounds for what the cat does. The files are made by promo/sound.py and live inside the .exe.
 static class Sounds
 {
-    public static readonly string[] Names = new[] { "tap", "tap2", "roll", "purr", "fall" }.Concat(Enum.GetNames(typeof(Animal)).Select(a => "voice-" + a)).ToArray();
+    public static readonly string[] Names = new[] { "tap", "tap2", "roll", "purr", "fall" }.Concat(Enum.GetNames(typeof(Animal)).Where(a => a != "hedgehog" && a != "godzilla" && a != "vader").Select(a => "voice-" + a)).ToArray();
     static string Name(Act a, Animal n)
     {
         switch (a)
@@ -17,7 +17,7 @@ static class Sounds
             case Act.leftPaw: case Act.bothPaws: return "tap";
             case Act.rightPaw: return "tap2";
             case Act.roll: case Act.purr: case Act.fall: return a.ToString();
-            case Act.meow: return "voice-" + n;
+            case Act.meow: return "voice-" + (n == Animal.godzilla ? Animal.bear : n == Animal.vader ? Animal.picture : n == Animal.hedgehog ? Animal.bunny : n);
             default: return null;
         }
     }

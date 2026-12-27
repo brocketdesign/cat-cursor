@@ -1,5 +1,6 @@
 name: Windows app
 on:
+  workflow_dispatch:
   push:
     branches: [main, windows]
     paths: ['windows/**', 'Sounds/**', 'Languages/**', '.github/workflows/windows.yml']
