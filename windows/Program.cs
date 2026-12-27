@@ -11,6 +11,7 @@ using System.Windows.Forms;
 static class Program
 {
     public static readonly string Exe = Process.GetCurrentProcess().MainModule.FileName;
+    public static volatile bool StudioOpen;
     const string Id = @"Local\CatCursor.App";
     static Tray tray;
 
@@ -101,6 +102,7 @@ sealed class Tray : NativeWindow, IDisposable
     {
         var s = model.Current; if (drawn == s.Key) return; drawn = s.Key;
         using (var b = Still.Head(s, Math.Max(16, SystemInformation.SmallIconSize.Width))) { var h = b.GetHicon(); icon.Icon = Icon.FromHandle(h); if (handle != IntPtr.Zero) Native.DestroyIcon(handle); handle = h; }
+        if (!model.set.enabled && !overlay.Running && !Program.StudioOpen) Renderer.Shared.Unload();
     }
     void Fill(ToolStripItemCollection l)
     {
@@ -118,10 +120,11 @@ sealed class Tray : NativeWindow, IDisposable
         Add(Lang.L(overlay.HasYarn ? "menu.yarnAway" : "menu.yarnThrow"), overlay.ToggleYarn, ok: model.set.enabled);
         Add(Lang.L("menu.sounds"), () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds); l.Add(new ToolStripSeparator());
         Add(Lang.L("menu.customize"), OpenStudio); Add(Lang.L("menu.quit"), () => { studio?.Close(); quit(); });
+        if (!overlay.Running && !Program.StudioOpen) Renderer.Shared.Unload();
     }
     public void OpenStudio()
     {
-        if (studio == null) { studio = new Studio(model); studio.Closed += (o, e) => studio = null; System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(studio); }
+        if (studio == null) { studio = new Studio(model); studio.Closed += (o, e) => { studio = null; if (!overlay.Running) Renderer.Shared.Unload(); }; System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(studio); }
         if (studio.WindowState == System.Windows.WindowState.Minimized) studio.WindowState = System.Windows.WindowState.Normal;
         studio.Show(); studio.Activate();
     }

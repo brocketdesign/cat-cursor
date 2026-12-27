@@ -65,6 +65,7 @@ sealed class Studio : Window
 
     public Studio(Model m, int firstTab = 0)
     {
+        Program.StudioOpen = true;
         // WPF's graphics-card drawing holds far too much memory for one settings window; software drawing is much smaller.
         System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         model = m; tab = firstTab; Resources = Look; Title = "Cat Cursor"; Width = 1010; Height = 780; MinWidth = 910; MinHeight = 700; Background = Page; FontSize = 13; UseLayoutRounding = true;
@@ -119,7 +120,7 @@ sealed class Studio : Window
         sign.Tick += (o, e) => { sign.Stop(); Icon = Source(Still.AppIcon(model.Current, 128)); };       // the taskbar icon follows once things settle
         Speak(); Play(Act.idle); Tab(tab); Refresh();
         model.Changed += Refresh; model.Toggled += Refresh; model.Spoke += Speak; CompositionTarget.Rendering += Tick;
-        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; sign.Stop(); talk.IsOpen = false; stage.Source = null; frame = null; canvas?.Dispose(); canvas = null; thumbs.Clear(); gallery.Children.Clear(); model.Save(); };
+        Closed += (o, e) => { Program.StudioOpen = false; model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; sign.Stop(); talk.IsOpen = false; stage.Source = null; frame = null; canvas?.Dispose(); canvas = null; thumbs.Clear(); gallery.Children.Clear(); model.Save(); };
     }
 
     static string L(string key, params string[] fill) => Lang.L(key, fill);

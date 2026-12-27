@@ -78,6 +78,7 @@ sealed class Overlay
     public Func<double, MouseSample?> script; public Func<Hearing> hearing = Reach.Now; public Func<float?> loudness = SystemVolume.Read; public Action<double, Surface, Follower> watch; public Action done;
     public Exception failed;
 
+    public bool Running => thread != null;
     public Overlay(Model m) { model = m; }
     public void Start()
     {
@@ -85,7 +86,7 @@ sealed class Overlay
         stop = false; thread = new Thread(() => { try { Loop(); } catch (Exception e) { failed = e; SystemPointer.Restore(true); Program.Oops(e); } }) { IsBackground = true, Name = "cat" };
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
     }
-    public void Stop() { if (thread == null) return; stop = true; if (Thread.CurrentThread != thread) thread.Join(3000); thread = null; HasYarn = false; SystemPointer.Restore(); }
+    public void Stop() { if (thread == null) return; stop = true; if (Thread.CurrentThread != thread) thread.Join(3000); thread = null; HasYarn = false; SystemPointer.Restore(); if (!Program.StudioOpen) Renderer.Shared.Unload(); }
     public void ToggleYarn() => todo.Enqueue(() => { if (yarn.Present) yarn.Remove(); else yarn.Toss(); });
 
     static bool Down(int key) => (Native.GetAsyncKeyState(key) & 0x8000) != 0;
@@ -99,7 +100,7 @@ sealed class Overlay
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
             float? volume = null, said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
-            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var clock = System.Diagnostics.Stopwatch.StartNew(); bool unloaded = false;
             while (!stop)
             {
                 while (Native.PeekMessage(out var msg, IntPtr.Zero, 0, 0, 1)) { Native.TranslateMessage(ref msg); Native.DispatchMessage(ref msg); }
@@ -150,9 +151,13 @@ sealed class Overlay
                 if (fade > 0.01 || script != null)
                 {
                     var c = win.Canvas(w, h); Still.Live(c, follower.anim, model.Current, (float)z, (float)((left - x0) / z), (float)((y0 - bottom) / z));
-                    win.Present(left, bottom - h, fade * model.set.opacity); watch?.Invoke(scripted, c, follower);
+                    win.Present(left, bottom - h, fade * model.set.opacity); watch?.Invoke(scripted, c, follower); unloaded = false;
                 }
-                else win.Present(left, bottom - h, 0);
+                else
+                {
+                    win.Present(left, bottom - h, 0);
+                    if (!unloaded && script == null && !Program.StudioOpen) { Renderer.Shared.Unload(); unloaded = true; }
+                }
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.

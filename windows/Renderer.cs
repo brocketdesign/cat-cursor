@@ -98,11 +98,22 @@ sealed unsafe class Renderer
         t.used = ++clock; return t;
     }
 
+    /// Frees the graphics device and its pictures while nothing is drawing, so an idle or turned-off cat uses much less memory.
+    public void Unload()
+    {
+        lock (this)
+        {
+            if (dev == IntPtr.Zero) return;
+            foreach (var t in targets) Free(t);
+            targets.Clear(); Release(ref cbU); Release(ref cbP); Release(ref vs); Release(ref ps); Release(ref ctx); Release(ref dev);
+        }
+    }
     /// Fills the surface with one frame. `ox`, `oy` is the canvas point at the bottom left corner.
     public void Draw(RigFrame f, Surface to, float scale, float ox = 0, float oy = 0)
     {
         lock (this)
         {
+            if (dev == IntPtr.Zero) Create();       // unloaded while hidden: start the graphics device again
             if (!Try(f, to, scale, ox, oy)) { Reset(); if (!Try(f, to, scale, ox, oy)) throw new InvalidOperationException("The graphics driver stopped responding"); }
         }
     }
