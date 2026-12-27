@@ -120,6 +120,16 @@ enum SelfTest {
             }
             Lang.use("en")
         }
+        // Issue #1: slow pointer move turns the cat to face the direction of travel instead of sliding sideways/backwards
+        for v in [25.0, 45.0] {
+            f = fresh()
+            _ = run(0.4, f) { t, _ in at(500 + 300 * CGFloat(t), 500 + 300 * CGFloat(t)) } // fast up-right
+            let start = CGPoint(x: 620, y: 620), invSqrt2 = CGFloat(1 / sqrt(2.0))
+            _ = run(1.5, f) { t, _ in at(start.x - CGFloat(v * t) * invSqrt2, start.y - CGFloat(v * t) * invSqrt2) } // slow down-left
+            let target = atan2(Float(-invSqrt2) / 0.62, Float(-invSqrt2))
+            let errDeg = abs(wrapAngle(f.anim.heading - target)) * 180 / .pi
+            check("slow move down-left at \(Int(v)) pt/s turns properly", errDeg < 25 && f.idle < 0.35, "err \(String(format: "%.1f", errDeg))°, idle \(String(format: "%.2f", f.idle))")
+        }
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#

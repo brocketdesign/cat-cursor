@@ -63,13 +63,19 @@ final class Follower {
         let reach: Float = 33
         func paw(_ h: Float) -> CGPoint { let g = projectGround(cos(h) * reach, sin(h) * reach); return CGPoint(x: CGFloat(g.x) * k, y: CGFloat(g.y) * k - 1) }
         let to = CGPoint(x: m.p.x - pos.x, y: m.p.y - pos.y), dist = hypot(to.x, to.y)
-        let tail = trail ?? m.p, pull = CGPoint(x: m.p.x - tail.x, y: m.p.y - tail.y), leash = hypot(pull.x, pull.y), reachLeash = 12 * k
+        let tail = trail ?? m.p, pull = CGPoint(x: m.p.x - tail.x, y: m.p.y - tail.y), leash = hypot(pull.x, pull.y), reachLeash = 8 * k
         trail = tail
-        if leash > reachLeash {
+        var pulled = false
+        if leash > reachLeash + 0.05 {
+            pulled = true
             trail = CGPoint(x: m.p.x - pull.x / leash * reachLeash, y: m.p.y - pull.y / leash * reachLeash)
-            wanted = atan2(Float(pull.y) / 0.62, Float(pull.x))
+            if reversals.count < 2 { wanted = atan2(Float(pull.y) / 0.62, Float(pull.x)) }
+            if idle > 0 { nextStretch = .random(in: 12...17) }
+            idle = 0
+            if calm > 0 { playFrom = .random(in: 11...14); playFor = .random(in: 14...20) }
+            calm = 0
         }
-        else if idle > 0.35, !m.left, act != .fall, act != .purr {
+        else if !pulled, idle > 0.35, !m.left, act != .fall, act != .purr {
             // Settle facing the viewer, so the body never hides what the pointer is on for long.
             wanted = cos(wanted) <= 0 ? -2.35 : -0.8
         }
@@ -137,5 +143,5 @@ final class Follower {
         if m.scroll != 0 { anim.rollSpeed = max(4, min(16, Float(abs(m.scroll)) * 1.1 + 4)) * (m.scroll > 0 ? -1 : 1) }
         anim.step(Float(dt))
     }
-    func jump(to p: CGPoint) { pos = p; last = p }
+    func jump(to p: CGPoint) { pos = p; last = p; trail = p }
 }
