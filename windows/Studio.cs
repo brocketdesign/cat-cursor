@@ -65,6 +65,8 @@ sealed class Studio : Window
 
     public Studio(Model m, int firstTab = 0)
     {
+        // WPF's graphics-card drawing holds far too much memory for one settings window; software drawing is much smaller.
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         model = m; tab = firstTab; Resources = Look; Title = "Cat Cursor"; Width = 1010; Height = 780; MinWidth = 910; MinHeight = 700; Background = Page; FontSize = 13; UseLayoutRounding = true;
         WindowStartupLocation = WindowStartupLocation.CenterScreen; MaxHeight = SystemParameters.WorkArea.Height; MaxWidth = Math.Max(1010, SystemParameters.WorkArea.Width);
 
@@ -117,7 +119,7 @@ sealed class Studio : Window
         sign.Tick += (o, e) => { sign.Stop(); Icon = Source(Still.AppIcon(model.Current, 128)); };       // the taskbar icon follows once things settle
         Speak(); Play(Act.idle); Tab(tab); Refresh();
         model.Changed += Refresh; model.Toggled += Refresh; model.Spoke += Speak; CompositionTarget.Rendering += Tick;
-        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; sign.Stop(); talk.IsOpen = false; canvas?.Dispose(); model.Save(); };
+        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; sign.Stop(); talk.IsOpen = false; stage.Source = null; frame = null; canvas?.Dispose(); canvas = null; thumbs.Clear(); gallery.Children.Clear(); model.Save(); };
     }
 
     static string L(string key, params string[] fill) => Lang.L(key, fill);
@@ -191,6 +193,7 @@ sealed class Studio : Window
     void Tick(object o, EventArgs e)
     {
         var now = ((RenderingEventArgs)e).RenderingTime; if (now == last || WindowState == WindowState.Minimized) return;
+        if (last != TimeSpan.Zero && (now - last).TotalSeconds < 1.0 / 30) return;       // 30 frames a second is plenty for the preview, and cheaper to draw
         float dt = last == TimeSpan.Zero ? 1 / 60f : M.clamp((float)(now - last).TotalSeconds, 0.001f, 0.05f); last = now;
         anim.gait = act == Act.run ? 2.7f : 1.5f; anim.step(dt);
         if (act.Duration() != null && anim.finished) Play(Act.idle);
@@ -209,12 +212,11 @@ sealed class Studio : Window
             try { var s = BitmapSource.Create(b.Width, b.Height, 96, 96, PixelFormats.Pbgra32, null, d.Scan0, d.Stride * d.Height, d.Stride); s.Freeze(); return s; } finally { b.UnlockBits(d); }
         }
     }
-    public static System.Drawing.Bitmap ThumbPicture(Style s, int px) => Still.Image(s, heading: -2.2f, scale: px / (s.animal == Animal.picture ? 136f : 142f) + 0.0001f, crop: s.animal == Animal.picture ? new System.Drawing.RectangleF(52, 40, 136, 136) : new System.Drawing.RectangleF(52, 38, 142, 142));
     static BitmapSource Thumb(Style s)
     {
         if (thumbs.TryGetValue(s.Key, out var hit)) return hit;
-        if (thumbs.Count > 150) thumbs.Clear();
-        return thumbs[s.Key] = Source(ThumbPicture(s, 144));
+        if (thumbs.Count > 64) thumbs.Clear();
+        return thumbs[s.Key] = Source(Still.ThumbPicture(s, 144));
     }
 
     void Refresh()

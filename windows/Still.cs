@@ -42,6 +42,9 @@ static class Still
         }
     }
 
+    /// A small picture of a character, for the gallery and menus.
+    public static Bitmap ThumbPicture(Style s, int px) => Image(s, heading: -2.2f, scale: px / (s.animal == Animal.picture ? 136f : 142f) + 0.0001f, crop: s.animal == Animal.picture ? new RectangleF(52, 40, 136, 136) : new RectangleF(52, 38, 142, 142));
+
     /// Just the head, for the taskbar corner icon.
     public static Bitmap Head(Style s, int px)
     {
@@ -132,7 +135,7 @@ static class Sticker
         {
             if (!cache.TryGetValue(key, out var hit))
             {
-                if (cache.Count > 30) { foreach (var old in cache.Values) old.Dispose(); cache.Clear(); }
+                if (cache.Count > 8) { foreach (var old in cache.Values) old.Dispose(); cache.Clear(); }
                 cache[key] = hit = Make(s);
             }
             draw(hit);
