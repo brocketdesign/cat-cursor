@@ -43,6 +43,7 @@ static class Native
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterRawInputDevices(RAWDEVICE[] d, int n, int size);
     [DllImport("user32.dll")] public static extern int GetRawInputData(IntPtr h, int cmd, byte[] data, ref int size, int header);
+    [DllImport("user32.dll")] public static extern void DisableProcessWindowsGhosting();
     [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUT l);
     [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint thread, ref GUITHREAD g);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
