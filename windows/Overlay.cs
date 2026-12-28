@@ -123,7 +123,13 @@ sealed class Overlay
                 // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.
                 string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
                 if (want != pointer || raise > 2) { if (want == "own") SystemPointer.Restore(); else SystemPointer.Replace(want.StartsWith("dot"), S); pointer = want; }
-                if (raise > 2) raise = 0;
+                if (raise > 2)
+                {
+                    // An empty PeekMessage loop can look hung to Windows when the pointer
+                    // rests over the layer. Give the next frame a WM_NULL to dispatch.
+                    Native.PostMessage(win.Handle, 0, IntPtr.Zero, IntPtr.Zero);
+                    raise = 0;
+                }
 
                 fade += ((typing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
                 double z = S * k * follower.shrink, x0 = follower.pos.x * S - Rig.OriginX * z, y0 = -follower.pos.y * S + Rig.OriginY * z;
