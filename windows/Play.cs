@@ -124,6 +124,7 @@ sealed class Pic : FrameworkElement
 sealed class PlaySlider : Slider
 {
     readonly Model model; readonly string bit; double grab, push; DateTime from; bool live;
+    public Action Done;
     public PlaySlider(Model m, string b, double lo, double hi)
     {
         model = m; bit = b; Minimum = lo; Maximum = hi; SmallChange = (hi - lo) / 50; LargeChange = (hi - lo) / 10; Height = 40; Template = null; Focusable = true; FocusVisualStyle = Toy.Get("focus"); Cursor = System.Windows.Input.Cursors.Hand;
@@ -135,7 +136,8 @@ sealed class PlaySlider : Slider
     void Put(double x) => Value = Minimum + Math.Max(0, Math.Min(1, (x - grab - R) / Run)) * (Maximum - Minimum);
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { Focus(); CaptureMouse(); double x = e.GetPosition(this).X; grab = x - (R + F * Run); if (Math.Abs(grab) > R) grab = 0; Put(x); e.Handled = true; }
     protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (IsMouseCaptured) Put(e.GetPosition(this).X); }
-    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { ReleaseMouseCapture(); e.Handled = true; }
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { if (IsMouseCaptured) { ReleaseMouseCapture(); Done?.Invoke(); } e.Handled = true; }
+    protected override void OnKeyUp(KeyEventArgs e) { base.OnKeyUp(e); if (e.Key == Key.Left || e.Key == Key.Right || e.Key == Key.Up || e.Key == Key.Down || e.Key == Key.PageUp || e.Key == Key.PageDown || e.Key == Key.Home || e.Key == Key.End) Done?.Invoke(); }
     protected override void OnValueChanged(double old, double now)
     {
         base.OnValueChanged(old, now); InvalidateVisual(); if (model == null || !IsLoaded || !Toy.Moves || !Toy.Yarn(model)) return;

@@ -309,7 +309,7 @@ struct CatMenu: View {
                             .padding(.horizontal, 12).frame(height: 48).background(RoundedRectangle(cornerRadius: 15).fill(look.accent)).foregroundStyle(look.ink).contentShape(Rectangle())
                     }.buttonStyle(.plain).disabled(!model.enabled).opacity(model.enabled ? 1 : 0.45)
                     PlaySlider(label: L("cursor.size"), part: .size, look: look, style: s, range: 36...150, value: $model.size)
-                    Toggle(isOn: Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) })) { Text(L("menu.sounds")).font(.system(size: 12.5, weight: .semibold)) }.toggleStyle(PlayToggle(look: look, style: s))
+                    Toggle(isOn: Binding(get: { model.sounds }, set: { model.sounds = $0; model.previewSound() })) { Text(L("menu.sounds")).font(.system(size: 12.5, weight: .semibold)) }.toggleStyle(PlayToggle(look: look, style: s))
                     HStack(spacing: 8) {
                         foot(L("menu.customize"), "paintbrush.fill", customize).keyboardShortcut(",", modifiers: .command)
                         foot(L("menu.quit"), "power", quit).keyboardShortcut("q", modifiers: .command)

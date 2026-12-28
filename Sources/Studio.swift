@@ -3,11 +3,13 @@ import UniformTypeIdentifiers
 
 struct Pill: ButtonStyle {
     let look: Look
-    var on = false, fill: Color? = nil
+    var on = false, fill: Color? = nil, border: Color? = nil
     func makeBody(configuration c: Configuration) -> some View {
         c.label.font(.system(size: 12, weight: on ? .semibold : .medium)).lineLimit(1).fixedSize()
             .padding(.horizontal, 12).frame(height: 28)
-            .background(Capsule().fill(on ? look.accent : (fill ?? look.card))).overlay(Capsule().fill(.black.opacity(c.isPressed ? 0.12 : 0)))
+            .background(Capsule().fill(on ? look.accent : (fill ?? look.card)))
+            .overlay { if let border { Capsule().stroke(border, lineWidth: 1) } }
+            .overlay(Capsule().fill(.black.opacity(c.isPressed ? 0.12 : 0)))
             .foregroundStyle(on ? look.ink : .black).contentShape(Capsule())
     }
 }
@@ -54,15 +56,15 @@ struct StageView: NSViewRepresentable {
     func updateNSView(_ v: Host, context: Context) {}
 }
 
-/// Left-aligned rows that wrap.
+/// Rows that wrap.
 struct Flow: Layout {
-    var gap: CGFloat = 6
+    var gap: CGFloat = 6, centered = true
     private func place(_ w: CGFloat, _ s: Subviews) -> (CGSize, [CGRect]) {
         var rows: [[(Int, CGSize)]] = [[]], x: CGFloat = 0
         for (i, v) in s.enumerated() { let z = v.sizeThatFits(.unspecified); if x + z.width > w, x > 0 { rows.append([]); x = 0 }; rows[rows.count - 1].append((i, z)); x += z.width + gap }
         var out = [CGRect](repeating: .zero, count: s.count), y: CGFloat = 0
         for r in rows {
-            let total = r.reduce(0) { $0 + $1.1.width } + gap * CGFloat(max(0, r.count - 1)); var px = (w - total) / 2; let h = r.map(\.1.height).max() ?? 0
+            let total = r.reduce(0) { $0 + $1.1.width } + gap * CGFloat(max(0, r.count - 1)); var px = centered ? (w - total) / 2 : 0; let h = r.map(\.1.height).max() ?? 0
             for (i, z) in r { out[i] = CGRect(x: px, y: y, width: z.width, height: z.height); px += z.width + gap }
             y += h + gap
         }
@@ -283,8 +285,25 @@ struct CursorSettings: View {
             toggle("cursor.dot", $model.showDot).disabled(!model.hidePointer)
             toggle("cursor.typing", $model.hideTyping); toggle("cursor.naps", $model.naps)
             Divider()
-            toggle("cursor.sounds", Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) }))
-            slider("cursor.volume", .volume, $model.soundVolume, 0.05...1) { model.sound(.meow) }.disabled(!model.sounds).opacity(model.sounds ? 1 : 0.45)
+            toggle("cursor.sounds", Binding(get: { model.sounds }, set: { model.sounds = $0; model.previewSound() }))
+            slider("cursor.volume", .volume, $model.soundVolume, 0.05...1) { model.previewSound() }.disabled(!model.sounds).opacity(model.sounds ? 1 : 0.45)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("sound.title")).font(.system(size: 12.5, weight: .semibold))
+                Flow(gap: 6, centered: false) {
+                    ForEach(SoundEffect.allCases) { kind in
+                        let on = model.isSoundEnabled(kind)
+                        Button(kind.label) {
+                            let next = !model.isSoundEnabled(kind)
+                            model.setSoundEnabled(kind, next)
+                            if next { model.sound(kind.previewAct) }
+                        }
+                        .buttonStyle(Pill(look: model.look, on: on, fill: model.look.tile, border: on ? nil : Color.black.opacity(0.08)))
+                        .accessibilityLabel(L("sound.title") + ": " + kind.label)
+                        .accessibilityValue(L(on ? "state.on" : "state.off"))
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            }.disabled(!model.sounds).opacity(model.sounds ? 1 : 0.45)
             Divider()
             toggle("cursor.login", Binding(get: { model.atLogin }, set: { model.atLogin = $0 }))
             if let e = model.loginError { Text(e).font(.system(size: 11)).foregroundStyle(.red) }

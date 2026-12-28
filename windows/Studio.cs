@@ -311,7 +311,7 @@ sealed class Studio : Window
         updates.Add(s => { ring.InvalidateVisual(); foreach (var d in dots) { d.Item2.InvalidateVisual(); AutomationProperties.SetItemStatus(d.Item1, string.Equals(get(s), d.Item3, StringComparison.OrdinalIgnoreCase) ? L("state.on") : ""); } }); Row(t, line);
     }
     static Brush Hue(int h) { double x = 1 - Math.Abs(h / 60.0 % 2 - 1); byte A(double v) => (byte)(255 * v); var c = h < 60 ? Color.FromRgb(255, A(x), 0) : h < 120 ? Color.FromRgb(A(x), 255, 0) : h < 180 ? Color.FromRgb(0, 255, A(x)) : h < 240 ? Color.FromRgb(0, A(x), 255) : h < 300 ? Color.FromRgb(A(x), 0, 255) : Color.FromRgb(255, 0, A(x)); return new SolidColorBrush(c); }
-    sealed class Owner : System.Windows.Forms.IWin32Window { readonly Window w; public Owner(Window w) { this.w = w; } public IntPtr Handle => new System.Windows.Interop.WindowInteropHelper(w).Handle; }
+    new sealed class Owner : System.Windows.Forms.IWin32Window { readonly Window w; public Owner(Window w) { this.w = w; } public IntPtr Handle => new System.Windows.Interop.WindowInteropHelper(w).Handle; }
     PlaySwitch Check(string t, Func<bool> get, Action<bool> put)
     {
         var b = new PlaySwitch(model, t) { Margin = new Thickness(0, 0, 0, 7) }; b.Click += (o, e) => put(b.IsChecked == true);
@@ -370,19 +370,50 @@ sealed class Studio : Window
 
     void CursorForm()
     {
-        var c = model.set; PlaySlider vol = null; PlaySwitch dot = null;
+        var c = model.set; PlaySlider vol = null; PlaySwitch dot = null; StackPanel soundItems = null;
         PlaySlider Level(string t, string bit, double lo, double hi, Func<double> get, Action<double> put) => Slide(t, bit, lo, hi, s => get(), v => { put(v); model.SaveSoon(); });
         void Line() => side.Children.Add(new Border { Height = 1, Background = Toy.B("000000", 0.1), Margin = new Thickness(0, 4, 0, 12) });
         Level(L("cursor.size"), "size", 36, 150, () => c.size, v => c.size = v); Level(L("cursor.opacity"), "opacity", 0.3, 1, () => c.opacity, v => c.opacity = v); Line(); ToyTiles(); Line();
         Check(L("cursor.hideArrow"), () => c.hidePointer, v => { c.hidePointer = v; dot.IsEnabled = v; model.SaveSoon(); });
         dot = Check(L("cursor.dot"), () => c.showDot, v => { c.showDot = v; model.SaveSoon(); }); dot.IsEnabled = c.hidePointer;
         Check(L("cursor.typing"), () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); }); Check(L("cursor.naps"), () => c.naps, v => { c.naps = v; model.SaveSoon(); }); Line();
-        Check(L("cursor.sounds"), () => c.sounds, v => { c.sounds = v; vol.IsEnabled = v; model.SaveSoon(); model.Sound(Act.meow); });
-        vol = Level(L("cursor.volume"), "volume", 0.05, 1, () => c.soundVolume, v => { c.soundVolume = v; model.Sound(Act.meow); }); vol.IsEnabled = c.sounds; Line();
+        Check(L("cursor.sounds"), () => c.sounds, v => { c.sounds = v; vol.IsEnabled = v; soundItems.IsEnabled = v; soundItems.Opacity = v ? 1 : 0.45; model.SaveSoon(); model.PreviewSound(); });
+        vol = Level(L("cursor.volume"), "volume", 0.05, 1, () => c.soundVolume, v => c.soundVolume = v); vol.Done = model.PreviewSound; vol.IsEnabled = c.sounds;
+        soundItems = SoundPills(); soundItems.IsEnabled = c.sounds; soundItems.Opacity = c.sounds ? 1 : 0.45;
+        updates.Add(s => { vol.IsEnabled = c.sounds; soundItems.IsEnabled = c.sounds; soundItems.Opacity = c.sounds ? 1 : 0.45; });
+        Line();
         Check(L("cursor.login"), () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, L("cursor.loginRefused", "reason", e.Message), "Cat Cursor"); } Fill(); }); Line();
         Head(L("cursor.reactsTitle"));
         Note(string.Join("\n", new[] { "click", "drag", "scroll", "volume", "gentle", "hard", "opening", "alone" }.Select(k => L("reacts." + k))));
         Note(L("cursor.shortcut", "keys", "Ctrl + Alt + Shift + C"));
+    }
+
+    StackPanel SoundPills()
+    {
+        var box = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var title = Toy.Name(L("sound.title")); title.Margin = new Thickness(0, 0, 0, 6); box.Children.Add(title);
+        var wrap = new WrapPanel { Margin = new Thickness(0, 0, -6, 0) };
+        foreach (var kind in SoundEffects.All)
+        {
+            var k = kind; string name = k.Label();
+            var l = new TextBlock { Text = name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            var f = new Border { Height = 28, CornerRadius = new CornerRadius(14), Padding = new Thickness(11, 0, 11, 0), BorderThickness = new Thickness(1), Child = l };
+            var b = Bare(f, () => { bool next = !model.IsSoundEnabled(k); model.SetSoundEnabled(k, next); if (next) model.Sound(k.PreviewAct()); Fill(); });
+            b.Tag = "tile"; b.Margin = new Thickness(0, 0, 6, 6); AutomationProperties.SetName(b, L("sound.title") + ": " + name);
+            wrap.Children.Add(b);
+            updates.Add(s =>
+            {
+                bool on = model.IsSoundEnabled(k);
+                f.Background = Toy.B(on ? Toy.Accent(model) : Toy.Tile(model));
+                f.BorderBrush = on ? Brushes.Transparent : Toy.B("000000", 0.08);
+                l.Foreground = on ? Ink : Dark;
+                l.FontWeight = on ? FontWeights.SemiBold : FontWeights.Medium;
+                AutomationProperties.SetItemStatus(b, L(on ? "state.on" : "state.off"));
+            });
+        }
+        box.Children.Add(wrap);
+        side.Children.Add(box);
+        return box;
     }
 
     void ToyTiles()
@@ -412,6 +443,7 @@ sealed class Studio : Window
     }
     public static int Count(FrameworkElement e, string tag) => Inside(e).Count(x => x is Button && (x.Tag as string) == tag);
     public void OpenTab(int i) => Tab(i);
+    public void ScrollPanel(double offset) => panel.ScrollToVerticalOffset(offset);
     public void Dress(string look) { foreach (var b in looks) if ((string)b.Tag == look) b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
     public void OpenLanguages(bool open) { if (open) globe.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); else talk.IsOpen = false; }
     public bool LanguagesOpen => talk.IsOpen;

@@ -76,12 +76,36 @@ enum SelfTest {
         check("hard shake sounds once", cues(1.6) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) } == [.fall])
         check("moving and resting are silent", cues(60) { t, _ in at(500 + min(400, 300 * t), 500) }.isEmpty)
         let broken = Sounds.shared.broken(); check("every sound file plays", broken.isEmpty, broken.joined(separator: " "))
+        let soundMapOk = Act.allCases.allSatisfy { (Sounds.name($0, .cat) != nil) == (SoundEffect.of($0) != nil) }
+            && SoundEffect.allCases.allSatisfy { SoundEffect.of($0.previewAct) == $0 && Sounds.name($0.previewAct, .cat) != nil }
+            && SoundEffect.of(.leftPaw) == .click && SoundEffect.of(.rightPaw) == .click && SoundEffect.of(.bothPaws) == .click
+            && SoundEffect.of(.roll) == .roll && SoundEffect.of(.purr) == .purr && SoundEffect.of(.fall) == .fall && SoundEffect.of(.meow) == .voice
+        check("every sounding act maps to a sound category", soundMapOk)
         for _ in 0..<200 { let r = Style.random(); if (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(r))) != r { check("style round trip", false) } }
         f = fresh(); _ = run(0.6, f) { _, _ in at(900, 500) }; _ = run(1.5, f) { _, _ in at(900, 500) }
         check("turns back to face you", abs(wrapAngle(f.anim.heading + 0.8)) < 0.1, "\(f.anim.heading)")
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
-            let q = Model(), was = (q.sounds, q.soundVolume); q.sounds = false; q.soundVolume = 0.3
-            check("sound settings are remembered", { let r = Model(); return !r.sounds && r.soundVolume == 0.3 }()); (q.sounds, q.soundVolume) = was
+            let td = UserDefaults(suiteName: "local.catcursor.test")!
+            td.removeObject(forKey: "mutedSounds")
+            let q = Model(), was = (q.sounds, q.soundVolume)
+            check("all sound categories default to on", SoundEffect.allCases.allSatisfy(q.isSoundEnabled))
+            q.sounds = true; q.setSoundEnabled(.click, false); q.setSoundEnabled(.voice, false)
+            check("per-sound toggles filter playback and fallback preview",
+                  !q.shouldPlaySound(.leftPaw) && !q.shouldPlaySound(.rightPaw) && !q.shouldPlaySound(.bothPaws) && !q.shouldPlaySound(.meow)
+                  && q.shouldPlaySound(.roll) && q.shouldPlaySound(.purr) && q.shouldPlaySound(.fall) && !q.shouldPlaySound(.idle)
+                  && q.previewSoundAct == .roll)
+            q.sounds = false
+            check("master mute silences without losing per-sound choices", !q.shouldPlaySound(.roll) && q.previewSoundAct == nil && q.isSoundEnabled(.roll) && !q.isSoundEnabled(.click))
+            q.sounds = true; for k in SoundEffect.allCases { q.setSoundEnabled(k, false) }
+            check("muting all categories stays silent and keeps master on", q.sounds && q.previewSoundAct == nil)
+            for k in SoundEffect.allCases { q.setSoundEnabled(k, k != .click && k != .voice) }
+            q.sounds = false; q.soundVolume = 0.3
+            check("sound settings are remembered", { let r = Model(); return !r.sounds && r.soundVolume == 0.3 && !r.isSoundEnabled(.click) && !r.isSoundEnabled(.voice) && r.isSoundEnabled(.roll) && r.isSoundEnabled(.purr) && r.isSoundEnabled(.fall) }())
+            td.set(["purr", "unknown_sound"], forKey: "mutedSounds")
+            check("unknown muted sound keys are ignored", { let r = Model(); return !r.isSoundEnabled(.purr) && r.isSoundEnabled(.click) && r.isSoundEnabled(.roll) && r.isSoundEnabled(.fall) && r.isSoundEnabled(.voice) }())
+            td.removeObject(forKey: "mutedSounds")
+            check("legacy config without mutedSounds enables all", SoundEffect.allCases.allSatisfy(Model().isSoundEnabled))
+            (q.sounds, q.soundVolume) = was; for k in SoundEffect.allCases { q.setSoundEnabled(k, true) }
             let a = Model(); a.selected = "marmalade"; a.edit { $0.fur = "3366FF" }; a.edit { $0.name = "Blue" }
             check("editing a built-in makes one copy", a.custom.count == 1 && a.current.name == "Blue" && Style.builtins[1].fur == "F08C2E")
             a.save(); let b = Model(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)
@@ -91,7 +115,7 @@ enum SelfTest {
             let ids = Lang.all.filter { $0.file == nil }.map(\.id); check("ships five languages", Set(ids).isSuperset(of: ["en", "zh-Hans", "fr", "ja", "es"]), "\(ids)")
             for l in Lang.all where l.file == nil && l.id != "en" { let gone = en.texts.keys.filter { Language.base($0) == $0 && l.texts[$0] == nil }; check("\(l.name) is complete", gone.isEmpty, gone.joined(separator: " ")) }
             var missing: [String] = []; func need(_ k: String) { if en.texts[k] == nil { missing.append(k) } }
-            Act.allCases.forEach { need("move.\($0.rawValue)") }; Plaything.allCases.forEach { need("toy.\($0.rawValue)") }; Animal.allCases.forEach { need("animal.\($0.rawValue)") }; Pattern.allCases.forEach { need("pattern.\($0)") }; Accessory.allCases.forEach { need("wear.\($0.rawValue)") }; Power.allCases.forEach { need("power.\($0.rawValue)") }; Style.builtins.forEach { need("style.\($0.id)") }
+            Act.allCases.forEach { need("move.\($0.rawValue)") }; SoundEffect.allCases.forEach { need("sound.\($0.rawValue)") }; need("sound.title"); Plaything.allCases.forEach { need("toy.\($0.rawValue)") }; Animal.allCases.forEach { need("animal.\($0.rawValue)") }; Pattern.allCases.forEach { need("pattern.\($0)") }; Accessory.allCases.forEach { need("wear.\($0.rawValue)") }; Power.allCases.forEach { need("power.\($0.rawValue)") }; Style.builtins.forEach { need("style.\($0.id)") }
             check("every move and style has a text", missing.isEmpty, missing.joined(separator: " "))
             Lang.use("en"); check("English stays as it was", Style.builtins.allSatisfy { $0.title == $0.name && $0.says == $0.word } && Animal.cat.label == "Cat" && L("menu.off") == "Turn Off" && L("cursor.login") == "Open when I log in")
             func finds(_ w: [String]) -> String? { Lang.match(w)?.id }

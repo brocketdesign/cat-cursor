@@ -1,17 +1,41 @@
 import AVFoundation
 
+enum SoundEffect: String, CaseIterable, Identifiable {
+    case click, roll, purr, fall, voice
+    var id: String { rawValue }
+    var label: String { L("sound.\(rawValue)") }
+    var previewAct: Act {
+        switch self {
+        case .click: return .leftPaw
+        case .roll: return .roll
+        case .purr: return .purr
+        case .fall: return .fall
+        case .voice: return .meow
+        }
+    }
+    static func of(_ a: Act) -> SoundEffect? {
+        switch a {
+        case .leftPaw, .rightPaw, .bothPaws: return .click
+        case .roll: return .roll
+        case .purr: return .purr
+        case .fall: return .fall
+        case .meow: return .voice
+        default: return nil
+        }
+    }
+}
+
 /// Short sounds for what the cat does. The files are made by promo/sound.py.
 final class Sounds {
     static let shared = Sounds()
     static let names = ["tap", "tap2", "roll", "purr", "fall"] + Animal.allCases.map { "voice-\($0.rawValue)" }
 
     static func name(_ a: Act, _ animal: Animal) -> String? {
-        switch a {
-        case .leftPaw, .bothPaws: return "tap"
-        case .rightPaw: return "tap2"
+        guard let kind = SoundEffect.of(a) else { return nil }
+        switch kind {
+        case .click: return a == .rightPaw ? "tap2" : "tap"
         case .roll, .purr, .fall: return a.rawValue
-        case .meow: return "voice-\(animal.rawValue)"
-        default: return nil
+        case .voice: return "voice-\(animal.rawValue)"
         }
     }
 

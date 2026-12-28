@@ -24,6 +24,7 @@ sealed class Settings
     public string selected = "midnight", language = "", look = "yarn", toy = "yarn";       // no language follows the computer
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;
+    public string[] mutedSounds = Array.Empty<string>();
 }
 
 sealed class Model
@@ -45,6 +46,7 @@ sealed class Model
         var js = new JavaScriptSerializer(); string s = Path.Combine(Store.Folder, "settings.json"), l = Path.Combine(Store.Folder, "styles.json");
         try { if (File.Exists(s)) set = js.Deserialize<Settings>(File.ReadAllText(s)) ?? set; } catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is IOException) { }
         set.size = Math.Max(36, Math.Min(150, set.size)); set.opacity = Math.Max(0.3, Math.Min(1, set.opacity)); set.soundVolume = Math.Max(0.05, Math.Min(1, set.soundVolume));
+        set.mutedSounds = NormalizeMutedSounds(set.mutedSounds);
         Lang.Use(set.language); Red = set.look != "parts";
         try { if (File.Exists(l)) custom.AddRange(js.Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(l)).Select(Style.FromJson)); }
         catch (Exception e) when (!(e is OutOfMemoryException)) { custom.Clear(); try { File.Copy(l, Path.Combine(Store.Folder, "styles-unreadable-" + DateTime.Now.ToString("yyyyMMddHHmmss") + ".json")); } catch (IOException) { } }
@@ -78,11 +80,47 @@ sealed class Model
     public void UsePicture(string file) { string n = NewId() + Path.GetExtension(file); File.Copy(file, Path.Combine(Store.Folder, n)); Edit(s => { s.animal = Animal.picture; s.imageFile = n; }); }
 
     public void Toggle(bool on) { if (set.enabled == on) return; set.enabled = on; SaveSoon(); Toggled?.Invoke(); }
-    public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume); }
+    static string[] NormalizeMutedSounds(string[] raw)
+    {
+        if (raw == null || raw.Length == 0) return Array.Empty<string>();
+        var valid = new HashSet<string>(SoundEffects.All.Select(k => k.ToString()), StringComparer.Ordinal);
+        return raw.Where(x => x != null && valid.Contains(x)).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+    }
+    public bool IsSoundEnabled(SoundEffect kind)
+    {
+        var muted = Volatile.Read(ref set.mutedSounds);
+        if (muted == null || muted.Length == 0) return true;
+        string name = kind.ToString();
+        for (int i = 0; i < muted.Length; i++) if (muted[i] == name) return false;
+        return true;
+    }
+    public void SetSoundEnabled(SoundEffect kind, bool on)
+    {
+        if (IsSoundEnabled(kind) == on) return;
+        var cur = Volatile.Read(ref set.mutedSounds) ?? Array.Empty<string>();
+        string name = kind.ToString();
+        var next = on ? cur.Where(x => x != name).ToArray() : cur.Concat(new[] { name }).ToArray();
+        Volatile.Write(ref set.mutedSounds, NormalizeMutedSounds(next));
+        SaveSoon();
+    }
+    public bool ShouldPlaySound(Act a) => set.sounds && SoundEffects.Of(a) is SoundEffect kind && IsSoundEnabled(kind);
+    public void Sound(Act a) { if (ShouldPlaySound(a)) Sounds.Play(a, now.animal, set.soundVolume); }
+    public Act? PreviewSoundAct
+    {
+        get
+        {
+            if (!set.sounds) return null;
+            if (IsSoundEnabled(SoundEffect.voice)) return SoundEffect.voice.PreviewAct();
+            foreach (var kind in SoundEffects.All) if (IsSoundEnabled(kind)) return kind.PreviewAct();
+            return null;
+        }
+    }
+    public void PreviewSound() { if (PreviewSoundAct is Act a) Sounds.Play(a, now.animal, set.soundVolume); }
 
     public void SaveSoon() { if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }
     public void Save()
     {
+        saving?.Change(Timeout.Infinite, Timeout.Infinite);
         lock (custom) try { Store.Write("settings.json", set); Store.Write("styles.json", custom.ToArray().Select(s => s.ToJson()).ToArray()); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }        // disk full or locked: try again at the next change
     }

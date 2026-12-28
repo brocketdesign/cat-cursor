@@ -67,15 +67,40 @@ static class SelfTest
         Check("one sound per volume change", Cues(1, (t, i) => Still500((n, b) => b.m.volume = n == 1 ? 0.5f : (float?)null, i)).SequenceEqual(new[] { Act.meow }));
         Check("hard shake sounds once", Cues(1.6, (t, i) => At(500 + 150 * Math.Sin(t * 2 * Math.PI * 4), 500)).SequenceEqual(new[] { Act.fall })); Check("moving and resting are silent", Cues(60, (t, i) => At(500 + Math.Min(400, 300 * t), 500)).Count == 0);
         var broken = Sounds.Broken(); Check("every sound is there", broken.Length == 0, string.Join(" ", broken));
+        bool soundMapOk = Enum.GetValues(typeof(Act)).Cast<Act>().All(a => (Sounds.Name(a, Animal.cat) != null) == (SoundEffects.Of(a) != null))
+            && SoundEffects.All.All(k => SoundEffects.Of(k.PreviewAct()) == k && Sounds.Name(k.PreviewAct(), Animal.cat) != null)
+            && SoundEffects.Of(Act.leftPaw) == SoundEffect.click && SoundEffects.Of(Act.rightPaw) == SoundEffect.click && SoundEffects.Of(Act.bothPaws) == SoundEffect.click
+            && SoundEffects.Of(Act.roll) == SoundEffect.roll && SoundEffects.Of(Act.purr) == SoundEffect.purr && SoundEffects.Of(Act.fall) == SoundEffect.fall && SoundEffects.Of(Act.meow) == SoundEffect.voice;
+        Check("every sounding act maps to a sound category", soundMapOk);
         f = Fresh(); Go(0.6, f, (t, i) => At(900, 500)); Go(1.5, f, (t, i) => At(900, 500)); Check("turns back to face you", M.abs(M.wrapAngle(f.anim.heading + 0.8f)) < 0.1f, f.anim.heading);
         var js = new System.Web.Script.Serialization.JavaScriptSerializer(); int lost = 0;
         for (int i = 0; i < 200; i++) { var r = Style.Surprise(); if (Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(r.ToJson()))).Key != r.Key) lost++; } Check("styles survive saving", lost == 0, lost);
         var mac = Style.FromJson(js.Deserialize<Dictionary<string, object>>("{\"id\":\"X\",\"name\":\"From a Mac\",\"animal\":\"fox\",\"pattern\":2,\"accessory\":\"bow\",\"fluff\":2.4000000953674316,\"nose\":true,\"emoji\":\"\U0001F438\"}")); Check("opens a style made on a Mac", mac.animal == Animal.fox && mac.pattern == Pattern.tuxedo && mac.accessory == Accessory.bow && mac.nose);
-        var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
-        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
+        var a1 = new Model();
+        Check("all sound categories default to on", SoundEffects.All.All(a1.IsSoundEnabled));
+        a1.set.sounds = true; a1.SetSoundEnabled(SoundEffect.click, false); a1.SetSoundEnabled(SoundEffect.voice, false);
+        Check("per-sound toggles filter playback and fallback preview",
+            !a1.ShouldPlaySound(Act.leftPaw) && !a1.ShouldPlaySound(Act.rightPaw) && !a1.ShouldPlaySound(Act.bothPaws) && !a1.ShouldPlaySound(Act.meow)
+            && a1.ShouldPlaySound(Act.roll) && a1.ShouldPlaySound(Act.purr) && a1.ShouldPlaySound(Act.fall) && !a1.ShouldPlaySound(Act.idle)
+            && a1.PreviewSoundAct == Act.roll);
+        a1.set.sounds = false;
+        Check("master mute silences without losing per-sound choices", !a1.ShouldPlaySound(Act.roll) && a1.PreviewSoundAct == null && a1.IsSoundEnabled(SoundEffect.roll) && !a1.IsSoundEnabled(SoundEffect.click));
+        a1.set.sounds = true; foreach (var k in SoundEffects.All) a1.SetSoundEnabled(k, false);
+        Check("muting all categories stays silent and keeps master on", a1.set.sounds && a1.PreviewSoundAct == null);
+        foreach (var k in SoundEffects.All) a1.SetSoundEnabled(k, k != SoundEffect.click && k != SoundEffect.voice);
+        a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
+        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3 && !b1.IsSoundEnabled(SoundEffect.click) && !b1.IsSoundEnabled(SoundEffect.voice) && b1.IsSoundEnabled(SoundEffect.roll) && b1.IsSoundEnabled(SoundEffect.purr) && b1.IsSoundEnabled(SoundEffect.fall));
+        string setFile = Path.Combine(Store.Folder, "settings.json");
+        File.WriteAllText(setFile, "{\"sounds\":true,\"soundVolume\":0.5}");
+        var legacy = new Model(); Check("legacy config without mutedSounds enables all", SoundEffects.All.All(legacy.IsSoundEnabled));
+        File.WriteAllText(setFile, "{\"sounds\":true,\"mutedSounds\":null}");
+        var nullMuted = new Model(); Check("null mutedSounds defaults to all enabled", SoundEffects.All.All(nullMuted.IsSoundEnabled));
+        File.WriteAllText(setFile, "{\"sounds\":true,\"mutedSounds\":[\"purr\",\"unknown_sound\",null]}");
+        var mixed = new Model(); Check("unknown muted sound keys are ignored", !mixed.IsSoundEnabled(SoundEffect.purr) && mixed.IsSoundEnabled(SoundEffect.click) && mixed.IsSoundEnabled(SoundEffect.roll) && mixed.IsSoundEnabled(SoundEffect.fall) && mixed.IsSoundEnabled(SoundEffect.voice));
+        b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); foreach (var k in SoundEffects.All) b1.SetSoundEnabled(k, true); b1.Save();
         var en = Lang.English.texts; var ids = Lang.All.Where(l => l.file == null).Select(l => l.id).ToArray(); Check("ships five languages", new[] { "en", "zh-Hans", "fr", "ja", "es" }.All(ids.Contains), string.Join(" ", ids));
         foreach (var l in Lang.All.Where(l => l.file == null && l.id != "en")) { var gone = en.Keys.Where(k => Language.Base(k) == k && !l.texts.ContainsKey(k)).ToArray(); Check(l.code + " is complete", gone.Length == 0, string.Join(" ", gone)); }
-        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
+        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(new[] { "sound.title" }).Concat(Enum.GetNames(typeof(SoundEffect)).Select(x => "sound." + x)).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
         Lang.Use("en"); Check("English stays as it was", Style.Builtins.All(x => x.Title == x.name && x.Says == x.word) && Lang.L("menu.off") == "Turn off" && Lang.L("cursor.login") == "Open when I sign in");
         string Finds(params string[] w) => Lang.Match(w)?.id;
         Check("follows the computer", Finds("fr-CA") == "fr" && Finds("zh-CN") == "zh-Hans" && Finds("es-MX") == "es" && Finds("ja") == "ja" && Finds("xx", "ja-JP") == "ja" && Finds("en-GB", "fr") == "en" && Finds("") == null); Check("Traditional Chinese readers don't get Simplified", Finds("zh-Hant-TW") == null && Finds("zh-HK") == null);
@@ -171,6 +196,9 @@ static class SelfTest
             foreach (var look in new[] { "yarn", "parts" })
             {
                 s.Dress(look); for (int i = 0; i < 6; i++) { if (l.id != "en" && i != 5 && (look == "yarn") != (i % 2 == 0)) continue; model.Select(on[i]); s.OpenTab(i); Wait(0.2); s.Snap(Path.Combine(dir, l.id + "-" + look + "-" + i + ".png")); }
+                model.set.sounds = true; model.SetSoundEnabled(SoundEffect.roll, false); model.SetSoundEnabled(SoundEffect.fall, false); s.OpenTab(5); s.ScrollPanel(470); Wait(0.2); s.Snap(Path.Combine(dir, l.id + "-" + look + "-sounds.png"));
+                if (l.id == "en" && look == "yarn") { model.set.sounds = false; s.OpenTab(5); s.ScrollPanel(470); Wait(0.2); s.Snap(Path.Combine(dir, "en-yarn-sounds-off.png")); }
+                model.set.sounds = false; foreach (var k in SoundEffects.All) model.SetSoundEnabled(k, true);
                 Studio.Snap(s.Languages(), Path.Combine(dir, l.id + "-picker-" + look + ".png"));
             }
             s.Dress("yarn"); model.Select("frog"); s.OpenTab(0); Wait(0.2); s.Snap(Path.Combine(dir, l.id + "-emoji.png"));
