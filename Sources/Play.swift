@@ -171,19 +171,36 @@ struct PlayToggle: ToggleStyle {
     }
 }
 
+/// The system's colour window. It belongs to the row that opened it, and goes away with that row.
+final class AnyColour: NSObject {
+    static let shared = AnyColour()
+    private var row: UUID?, pick: ((String) -> Void)?
+    func open(_ id: UUID, _ hex: String, _ f: @escaping (String) -> Void) {
+        let p = NSColorPanel.shared; pick = nil; row = id
+        p.showsAlpha = false; p.isContinuous = true; p.color = NSColor(hex: hex); p.setTarget(self); p.setAction(#selector(changed(_:)))
+        pick = f; p.makeKeyAndOrderFront(nil)
+    }
+    func close(_ id: UUID) { if row == id { row = nil; pick = nil; NSColorPanel.shared.close() } }
+    @objc private func changed(_ p: NSColorPanel) { pick?(p.color.hex) }
+}
+
 /// Ready-made colours, and a well for any other one.
 struct Swatches: View {
     let label: String, look: Look
     @Binding var hex: String
+    @State private var id = UUID()
     static let all = ["050505", "FFFFFF", "8A5A3C", "F08A2C", "F3CB57", "D8382E", "F2A0B5", "8E4FD0", "3E86D0"]
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label).font(.system(size: 12.5, weight: .semibold))
             HStack(spacing: 4) {
-                ZStack {
-                    Circle().fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center)); Circle().fill(Color.hex(hex)).padding(5).overlay(Circle().stroke(.white, lineWidth: 1.5).padding(5))
-                    ColorPicker(L("edit.anyColour"), selection: Binding(get: { Color.hex(hex) }, set: { hex = NSColor($0).hex }), supportsOpacity: false).labelsHidden().scaleEffect(0.7).opacity(0.02)
-                }.frame(width: 27, height: 27).clipShape(Circle()).help(L("edit.anyColour"))
+                let own = !Self.all.contains { $0.caseInsensitiveCompare(hex) == .orderedSame }
+                Button { AnyColour.shared.open(id, hex) { hex = $0 } } label: {
+                    ZStack {
+                        Circle().fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center)); Circle().fill(Color.hex(hex)).padding(4)
+                        Image(systemName: "eyedropper").font(.system(size: 10, weight: .bold)).foregroundStyle(NSColor(hex: hex).luma < 0.55 ? .white : .black)
+                    }.frame(width: 27, height: 27).overlay { if own { Circle().stroke(.black, lineWidth: 2).padding(-1) } }.contentShape(Circle())
+                }.buttonStyle(.plain).help(L("edit.anyColour")).accessibilityLabel("\(label), \(L("edit.anyColour"))").onDisappear { AnyColour.shared.close(id) }
                 ForEach(Self.all, id: \.self) { h in
                     let on = h.caseInsensitiveCompare(hex) == .orderedSame
                     Button { hex = h } label: {
