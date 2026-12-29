@@ -57,7 +57,7 @@ final class Overlay: NSObject {
     private let dot = CALayer(), glyph = CALayer()
     private var link: CADisplayLink?, before: CFTimeInterval = 0, slow: Double = 0, tick = 0
     private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
-    private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, observers: [NSObjectProtocol] = []
+    private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, picking = false, observers: [NSObjectProtocol] = []
     private var arrowSig = "", glyphSig = ""
     let yarn = Yarn(), power = PowerLayer()
     /// Self-test only: replaces the real mouse.
@@ -120,11 +120,26 @@ final class Overlay: NSObject {
         return m
     }
 
+    /// True while macOS is asking what to capture (Command-Shift-4, or its window mode with the space bar). It then covers a whole screen with a window high above the others. (After a shot, a low one stays for the thumbnail.)
+    static func isPicking(_ list: [[String: Any]], screens: [CGRect], process: (Int32) -> String = processName) -> Bool {
+        list.contains { w in
+            guard let layer = w[kCGWindowLayer as String] as? Int, layer >= 1000, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b),
+                  screens.contains(r), let pid = w[kCGWindowOwnerPID as String] as? Int32 else { return false }
+            return ["screencapture", "screencaptureui"].contains(process(pid))
+        }
+    }
+    static func processName(_ pid: Int32) -> String { var b = [CChar](repeating: 0, count: 64); return proc_name(pid, &b, 64) > 0 ? String(cString: b) : "" }
+    private static func screenBounds() -> [CGRect] {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16), n: UInt32 = 0
+        return CGGetActiveDisplayList(16, &ids, &n) == .success ? ids.prefix(Int(n)).map(CGDisplayBounds) : []
+    }
+
     /// Things that only need checking a few times a second.
     private func slowPoll() {
         if let v = SystemVolume.read() { if let o = volume, abs(o - v) > 0.004 { volumeEvent = v }; volume = v }
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         menuOpen = list.contains { ($0[kCGWindowLayer as String] as? Int) == 101 }
+        picking = Self.isPicking(list, screens: Self.screenBounds())
         // Only the arrow is replaced. Text, hand and resize pointers carry meaning, so show those as they are.
         if model.showDot, let c = NSCursor.currentSystem {
             let sig = Self.signature(c)
@@ -150,7 +165,7 @@ final class Overlay: NSObject {
         var m: MouseSample
         if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
 
-        if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
+        if model.hidePointer, script == nil, !picking { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps; follower.toy = model.toy
         let wasP = follower.pos
@@ -162,7 +177,9 @@ final class Overlay: NSObject {
         if kc != keys { keys = kc; if model.hideTyping, script == nil, follower.idle > 0.3 { typingHidden = true } }
         if follower.idle < 0.05 || follower.calm > 30 && follower.anim.act == .play { typingHidden = false }      // the typing is long over: come back and play
         fade += ((typingHidden ? 0 : 1) - fade) * CGFloat(1 - exp(-10 * dt))
-        win.alphaValue = fade * CGFloat(model.opacity)
+        // The screenshot picker takes the front window under the pointer, which would be ours. It skips see-through ones.
+        // Don't order them out instead: the display link belongs to `win` and would stop.
+        win.alphaValue = picking ? 0 : fade * CGFloat(model.opacity)
 
         let q = k * follower.shrink
         let sz = CGSize(width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k)
@@ -175,9 +192,10 @@ final class Overlay: NSObject {
         cat.render(follower.anim, model.current)
         power.step(dt, model.current, follower, k: q, alpha: win.alphaValue)
 
-        let showDot = model.showDot && model.hidePointer && !typingHidden
+        let showDot = model.showDot && model.hidePointer && !typingHidden && !picking
         dotWin.alphaValue = showDot ? 1 : 0
         dotWin.setFrameOrigin(CGPoint(x: m.p.x - 48, y: m.p.y - 48))
+        yarn.away = picking
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
         // Napping costs next to nothing: drop the frame rate when little is happening.
@@ -196,6 +214,7 @@ final class Yarn: NSObject {
     private let r: CGFloat = 17
     var moving: Bool { win != nil && (grabbed || hypot(v.dx, v.dy) > 3) }
     var present: Bool { win != nil }
+    var away = false { didSet { if away != oldValue { win?.alphaValue = away ? 0 : 1; win?.ignoresMouseEvents = away } } }
 
     func toss(from p: CGPoint) {
         if win == nil {

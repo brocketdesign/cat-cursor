@@ -79,6 +79,10 @@ enum SelfTest {
         for _ in 0..<200 { let r = Style.random(); if (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(r))) != r { check("style round trip", false) } }
         f = fresh(); _ = run(0.6, f) { _, _ in at(900, 500) }; _ = run(1.5, f) { _, _ in at(900, 500) }
         check("turns back to face you", abs(wrapAngle(f.anim.heading + 0.8)) < 0.1, "\(f.anim.heading)")
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        func picks(_ name: String, _ layer: Int, _ r: CGRect) -> Bool { Overlay.isPicking([[kCGWindowLayer as String: layer, kCGWindowOwnerPID as String: Int32(7), kCGWindowBounds as String: r.dictionaryRepresentation]], screens: [screen]) { _ in name } }
+        check("steps aside for the screenshot picker", picks("screencapture", 1498, screen) && picks("screencaptureui", 1498, screen))
+        check("stays for other windows and the screenshot thumbnail", !picks("Dock", 20, screen) && !picks("screencaptureui", 24, screen) && !picks("screencaptureui", 1498, CGRect(x: 1200, y: 800, width: 200, height: 130)))
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
             let q = Model(), was = (q.sounds, q.soundVolume); q.sounds = false; q.soundVolume = 0.3
             check("sound settings are remembered", { let r = Model(); return !r.sounds && r.soundVolume == 0.3 }()); (q.sounds, q.soundVolume) = was
