@@ -87,6 +87,9 @@ static class SelfTest
         string mineFile = Path.Combine(Store.Folder, "in.txt"); File.WriteAllText(mineFile, "{\"language\":\"Nederlands\",\"code\":\"nl\",\"author\":\"../../An na\",\"texts\":{\"tab.style\":\"Stijl\"}}"); var nl = Lang.Add(mineFile); int had = Lang.All.Count; Lang.Add(mineFile);
         b1.Speak(nl.id); Check("somebody's own language works", Lang.L("tab.style") == "Stijl" && Lang.L("tab.cursor") == "Cursor" && Finds("nl-BE") == nl.id, nl.id); Check("its file stays in its folder", Path.GetFullPath(Path.GetDirectoryName(nl.file)) == Path.GetFullPath(Lang.Folder)); Check("adding it again replaces it", Lang.All.Count == had);
         b1.Save(); Lang.Use("en"); var again = new Model(); Check("the language is remembered", again.set.language == nl.id && Lang.Now.id == nl.id); Lang.Remove(nl); again.Speak(""); Check("a language can be removed", Lang.All.Count == had - 1 && Lang.Now.file == null); again.Speak("en"); again.Save();
+        string Ticks() => string.Join(",", Tray.SizeMenu(b1).DropDownItems.Cast<System.Windows.Forms.ToolStripMenuItem>().Select(x => x.Text + (x.Checked ? "*" : ""))); int told = 0; Action hear = () => told++; b1.Changed += hear; b1.Resize(72); string first = Ticks();
+        Tray.SizeMenu(b1).DropDownItems[2].PerformClick(); string big = Ticks(); double chosen = b1.set.size; b1.Resize(90); string between = Ticks(); b1.Changed -= hear; b1.Resize(chosen); b1.Save(); double kept = new Model().set.size; Lang.Use("en");
+        Check("the tray menu changes the size", first == "Small,Medium*,Large" && big == "Small,Medium,Large*" && between == "Small,Medium,Large" && chosen == 110 && kept == 110 && told == 3, first + " " + big + " " + between + " " + kept); b1.Resize(72);
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin);
         File.WriteAllText(path, log.ToString()); return ok;
     }

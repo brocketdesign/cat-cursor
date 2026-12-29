@@ -64,6 +64,9 @@ sealed class Model
         else { int i = custom.FindIndex(x => x.id == s.id); if (i < 0) return; custom[i] = s; }
         Touch();
     }
+    /// The sizes in the tray menu. The slider in the settings has everything in between.
+    public static readonly (string name, double size)[] Sizes = { ("small", 50), ("medium", 72), ("large", 110) };
+    public void Resize(double size) { set.size = size; SaveSoon(); Changed?.Invoke(); }
     static string NewId() => Guid.NewGuid().ToString().ToUpperInvariant();
     public void Add(Style s) { custom.Add(s); Select(s.id); }
     public void Duplicate() { var s = now.Copy(); s.id = NewId(); s.name = CopyName(now.Title); Add(s); }
