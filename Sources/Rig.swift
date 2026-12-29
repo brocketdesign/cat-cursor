@@ -28,6 +28,7 @@ struct RigFrame {
     var prims: [Prim] = []
     var u = Uniforms()
     var head = V2(), earTop = V2(), paw = V2()
+    var leftFoot = V2(canvasW, 0), rightFoot = V2()
     var bones: [[V2]] = []
 }
 
@@ -113,7 +114,10 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
         add(root, front ? 8 : 9.4, knee, 6.7, front ? .foreleg : .hindleg, k: 6, t1: 0.5)
         add(knee, 6.7, paw, 6, front ? .forelow : .hindlow, k: 4, t0: 0.5)
         add(paw, 6.2, foot, 6, .paw, k: 2)
-        out.bones.append([flat(root), flat(knee), flat(paw), flat(foot)])
+        let toe = flat(foot)
+        if toe.x < out.leftFoot.x { out.leftFoot = toe }
+        if toe.x > out.rightFoot.x { out.rightFoot = toe }
+        out.bones.append([flat(root), flat(knee), flat(paw), toe])
     }
     leg(pose.chest + V3(0, 6, -3), pose.fl, front: true); leg(pose.chest + V3(0, -6, -3), pose.fr, front: true)
     leg(pose.hip + V3(-1, 7, -3), pose.hl, front: false); leg(pose.hip + V3(-1, -7, -3), pose.hr, front: false)

@@ -26,6 +26,7 @@ sealed class RigFrame
     public List<Prim> prims = new List<Prim>(80);
     public Uniforms u;
     public V2 head, earTop, paw;
+    public V2 leftFoot = new V2(Rig.CanvasW, 0), rightFoot;
     public List<V2[]> bones = new List<V2[]>();
 }
 
@@ -70,7 +71,10 @@ sealed class Rig
         Add(root, front ? 8 : 9.4f, knee, 6.7f, front ? Part.foreleg : Part.hindleg, 6, t1: 0.5f);
         Add(knee, 6.7f, paw, 6, front ? Part.forelow : Part.hindlow, 4, t0: 0.5f);
         Add(paw, 6.2f, foot, 6, Part.paw, 2);
-        o.bones.Add(new[] { Flat(root), Flat(knee), Flat(paw), Flat(foot) });
+        var toe = Flat(foot);
+        if (toe.x < o.leftFoot.x) o.leftFoot = toe;
+        if (toe.x > o.rightFoot.x) o.rightFoot = toe;
+        o.bones.Add(new[] { Flat(root), Flat(knee), Flat(paw), toe });
     }
 
     public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1) => new Rig(pose, heading).Run(s, eyes, spinner, time, shadow);

@@ -90,6 +90,19 @@ final class Animator {
     var held = false                 // button still down: keep the paw on the ground
     var rollAngle: Float = 0
     var rollSpeed: Float = 5
+    // Seconds from paw contact. The brief negative lead-in lets the ball turn upright in the air.
+    private(set) var landingTime: Float = -1
+    var landing: Bool { landingTime > -1 }
+    private(set) var landingSide: Float = 1
+    private(set) var burstTime: Float = -1
+    private var impact: Float = 1
+    func land(_ dt: Float, moving: Bool) {
+        if !landing { landingTime = -0.15; rollAngle = wrapAngle(rollAngle) }
+        // Set the direction and depth at contact, so a turn during recovery won't change them.
+        if landingTime < 0 { landingSide = cos(heading) < 0 ? -1 : 1; impact = moving ? 0.6 : 1 }
+        landingTime += dt * (moving && landingTime >= 0 ? 1.65 : 1)
+        burstTime = landingTime
+    }
     var loudness: Float = 0.7
     private(set) var wind: Float = 0 // lifts a cape: 0 hangs, 1 flies straight back
     private var blinkAt: Float = 2, twitchAt: Float = 3
@@ -102,7 +115,8 @@ final class Animator {
         guard a != act || restart else { return }
         // A kick of squash and stretch sells the change of move.
         switch (act, a) {
-        case (.run, .idle), (.run, .walk), (.roll, _): motion.squash -= 2.6
+        case (.run, .idle), (.run, .walk): motion.squash -= 2.6
+        case (.roll, _) where !landing: motion.squash -= 2.6
         case (_, .run): motion.squash -= 1.6
         case (_, .sit), (_, .sleep): motion.squash -= 1.4
         case (_, .meow), (_, .purr): motion.squash += 1.8
@@ -112,7 +126,9 @@ final class Animator {
         }
         act = a; t = 0
         if a == .play { toy = toys.pick }
-        if a == .roll { rollAngle = 0 }
+        if a == .roll { rollAngle = landing ? pose.rollY : 0 }
+        if a != .run || !landing { burstTime = -1 }
+        landingTime = -1
     }
     func snap() { pose = target(); motion = Pose.still }
     func seek(_ x: Float) { t = x; toyTime = x; toyShow = act == .play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; wind = act == .run ? 1 : act == .walk ? 0.45 : 0; snap() }
@@ -127,7 +143,9 @@ final class Animator {
         if act == .play { toyTime = t }
         toyShow += ((act == .play ? 1 : 0) - toyShow) * (1 - exp(-(act == .play ? 9 : 16) * dt))
         phase = frac(phase + gait * dt)
-        if act == .roll { rollAngle += rollSpeed * dt }
+        if act == .roll && !landing { rollAngle += rollSpeed * dt }
+        // A sprint can take over immediately while the existing marks fade in under 0.1 s.
+        if act == .run && burstTime >= 0 { burstTime += dt * 4; if burstTime >= 0.34 { burstTime = -1 } }
         if time > blinkAt + 0.16 { blinkAt = time + .random(in: 1.8...4.5) }
         if time > twitchAt + 0.25 { twitchAt = time + .random(in: 2.5...6) }
         let rate: Float
@@ -142,7 +160,8 @@ final class Animator {
         if act != .roll, abs(pose.rollY) > .pi { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0 }
         let goal = target()
         let keepRoll = act == .roll
-        Pose.spring(&pose, &motion, goal, rate, min(dt, 0.05))
+        Pose.spring(&pose, &motion, goal, landing ? 48 : rate, min(dt, 0.05))
+        if landing { pose.lift = goal.lift; motion.lift = 0 }
         if keepRoll { pose.rollY = goal.rollY; motion.rollY = 0 }
         pose.squash = max(-0.22, min(0.2, pose.squash)); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck)
         pose.earBack = max(-0.15, min(1, pose.earBack))
@@ -203,11 +222,7 @@ final class Animator {
             p.hl = hl; p.hr = hr
             p.hip = V3(-13, 0, 35); p.chest = V3(15, 0, 24); p.head = V3(25, 0, 41)
             p.fl = V3(32, 5, 7); p.fr = V3(32, -5, 7)
-        case .roll:
-            p.hip = V3(-6, 0, 21); p.chest = V3(6, 0, 23); p.head = V3(9, 0, 27); p.hipR = 18.5; p.chestR = 18
-            p.fl = V3(12, 5, 11); p.fr = V3(12, -5, 11); p.hl = V3(3, 7, 7); p.hr = V3(3, -7, 7)
-            p.headPitch = -0.7; p.earBack = 0.8; p.tuck = 1; p.tailBase = V3(-13, 0, -4); p.tailUp = -1.2; p.tailCurl = 0.62; p.tailWave = 0
-            p.rollY = rollAngle
+        case .roll: roll(&p)
         case .fall:
             p.tailUp = 0.5
             if t < 0.8 {
@@ -268,6 +283,31 @@ final class Animator {
         return p
     }
 
+    private func roll(_ p: inout Pose) {
+        p.rollY = rollAngle
+        if landing {
+            let air = clamp01(-landingTime / 0.15)
+            p.lift = 12 * 4 * air * (1 - air)
+            p.rollY *= smooth((air - 0.35) / 0.65)
+        }
+        if landingTime < -0.085 {
+            p.hip = V3(-6, 0, 21); p.chest = V3(6, 0, 23); p.head = V3(9, 0, 27); p.hipR = 18.5; p.chestR = 18
+            p.fl = V3(12, 5, 11); p.fr = V3(12, -5, 11); p.hl = V3(3, 7, 7); p.hr = V3(3, -7, 7)
+            p.headPitch = -0.7; p.earBack = 0.8; p.tuck = 1; p.tailBase = V3(-13, 0, -4); p.tailUp = -1.2; p.tailCurl = 0.62; p.tailWave = 0
+            return
+        }
+
+        // Plant all four feet, then bend and straighten the legs over them.
+        let press = impact * (smooth(landingTime / 0.04) - smooth((landingTime - 0.045) / 0.11))
+        let bounce = impact * (smooth((landingTime - 0.07) / 0.09) - smooth((landingTime - 0.16) / 0.14))
+        let spread = 1 - smooth((landingTime - 0.19) / 0.17)
+        p.fl += V3(4, 4, 0) * spread; p.fr += V3(4, -4, 0) * spread
+        p.hl += V3(-2, 3, 0) * spread; p.hr += V3(-2, -3, 0) * spread
+        p.hip.z += 3 * bounce - 9 * press; p.chest.z += 4 * bounce - 12 * press
+        p.head.z += 5 * bounce - 14 * press; p.headPitch -= 0.17 * press
+        p.earBack = 0.45 * press; p.tailUp += 0.32 * bounce
+        p.headYaw = max(-0.25, min(0.25, wrapAngle(-.pi / 2 - heading)))
+    }
     private func walk(_ p: inout Pose) {
         let a: Float = 11, w = phase * 2 * .pi
         p.fl += foot(phase, a, 8); p.hr += foot(phase + 0.08, a, 7); p.fr += foot(phase + 0.5, a, 8); p.hl += foot(phase + 0.58, a, 7)

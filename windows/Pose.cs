@@ -76,6 +76,20 @@ sealed class Animator
     public float gait = 1.3f;       // cycles per second, set by the follower
     public bool held;               // button still down: keep the paw on the ground
     public float rollAngle, rollSpeed = 5, loudness = 0.7f;
+    // Seconds from paw contact. The brief negative lead-in lets the ball turn upright in the air.
+    public float landingTime { get; private set; } = -1;
+    public bool landing => landingTime > -1;
+    public float landingSide { get; private set; }
+    public float burstTime { get; private set; } = -1;
+    float impact = 1;
+    public void land(float dt, bool moving)
+    {
+        if (!landing) { landingTime = -0.15f; rollAngle = wrapAngle(rollAngle); }
+        // Set the direction and depth at contact, so a turn during recovery won't change them.
+        if (landingTime < 0) { landingSide = cos(heading) < 0 ? -1 : 1; impact = moving ? 0.6f : 1; }
+        landingTime += dt * (moving && landingTime >= 0 ? 1.65f : 1);
+        burstTime = landingTime;
+    }
     float blinkAt = 2, twitchAt = 3;
     public Plaything toys = Plaything.yarn, toy = Plaything.yarn;     // what it may play with, and the toy in use
     public float toyTime, toyShow;      // it pops in, and shrinks away when play stops
@@ -86,14 +100,16 @@ sealed class Animator
     {
         if (a == act && !restart) return;
         // A kick of squash and stretch sells the change of move.
-        if (act == Act.run && (a == Act.idle || a == Act.walk) || act == Act.roll) motion.squash -= 2.6f;
+        if (act == Act.run && (a == Act.idle || a == Act.walk) || (act == Act.roll && !landing)) motion.squash -= 2.6f;
         else if (a == Act.run) motion.squash -= 1.6f;
         else if (a == Act.sit || a == Act.sleep) motion.squash -= 1.4f;
         else if (a == Act.meow || a == Act.purr) motion.squash += 1.8f;
         else if (a == Act.bothPaws) motion.squash += 2.4f;
         else if (a == Act.stretch || a == Act.wake) motion.squash += 1;
         act = a; t = 0;
-        if (a == Act.roll) rollAngle = 0;
+        if (a == Act.roll) rollAngle = landing ? pose.rollY : 0;
+        if (a != Act.run || !landing) burstTime = -1;
+        landingTime = -1;
         if (a == Act.play) toy = toys.Pick();
     }
     public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; pose = target(); motion = default; }
@@ -107,7 +123,9 @@ sealed class Animator
         if (act == Act.play) toyTime = t;
         toyShow += ((act == Act.play ? 1 : 0) - toyShow) * (1 - (float)Math.Exp(-(act == Act.play ? 9 : 16) * dt));
         phase = frac(phase + gait * dt);
-        if (act == Act.roll) rollAngle += rollSpeed * dt;
+        if (act == Act.roll && !landing) rollAngle += rollSpeed * dt;
+        // A sprint can take over immediately while the existing marks fade in under 0.1 s.
+        if (act == Act.run && burstTime >= 0) { burstTime += dt * 4; if (burstTime >= 0.34f) burstTime = -1; }
         if (time > blinkAt + 0.16f) blinkAt = time + (float)random(1.8, 4.5);
         if (time > twitchAt + 0.25f) twitchAt = time + (float)random(2.5, 6);
         float rate = 19;
@@ -121,7 +139,8 @@ sealed class Animator
         // Whole-body rotations wrap, so unwind them before blending back.
         if (act != Act.roll && abs(pose.rollY) > PI) { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0; }
         var goal = target();
-        Pose.Spring(ref pose, ref motion, goal, rate, min(dt, 0.05f));
+        Pose.Spring(ref pose, ref motion, goal, landing ? 48 : rate, min(dt, 0.05f));
+        if (landing) { pose.lift = goal.lift; motion.lift = 0; }
         if (act == Act.roll) { pose.rollY = goal.rollY; motion.rollY = 0; }
         pose.squash = clamp(pose.squash, -0.22f, 0.2f); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck);
         pose.earBack = clamp(pose.earBack, -0.15f, 1);
@@ -181,11 +200,7 @@ sealed class Animator
             p.hl = hl; p.hr = hr;
             p.hip = new V3(-13, 0, 35); p.chest = new V3(15, 0, 24); p.head = new V3(25, 0, 41);
             p.fl = new V3(32, 5, 7); p.fr = new V3(32, -5, 7);
-        break; case Act.roll:
-            p.hip = new V3(-6, 0, 21); p.chest = new V3(6, 0, 23); p.head = new V3(9, 0, 27); p.hipR = 18.5f; p.chestR = 18;
-            p.fl = new V3(12, 5, 11); p.fr = new V3(12, -5, 11); p.hl = new V3(3, 7, 7); p.hr = new V3(3, -7, 7);
-            p.headPitch = -0.7f; p.earBack = 0.8f; p.tuck = 1; p.tailBase = new V3(-13, 0, -4); p.tailUp = -1.2f; p.tailCurl = 0.62f; p.tailWave = 0;
-            p.rollY = rollAngle;
+        break; case Act.roll: roll(ref p);
         break; case Act.fall:
             p.tailUp = 0.5f;
             if (t < 0.8f) {
@@ -247,6 +262,31 @@ sealed class Animator
         return p;
     }
 
+    void roll(ref Pose p) {
+        p.rollY = rollAngle;
+        if (landing) {
+            float air = clamp01(-landingTime / 0.15f);
+            p.lift = 12 * 4 * air * (1 - air);
+            p.rollY *= smooth((air - 0.35f) / 0.65f);
+        }
+        if (landingTime < -0.085f) {
+            p.hip = new V3(-6, 0, 21); p.chest = new V3(6, 0, 23); p.head = new V3(9, 0, 27); p.hipR = 18.5f; p.chestR = 18;
+            p.fl = new V3(12, 5, 11); p.fr = new V3(12, -5, 11); p.hl = new V3(3, 7, 7); p.hr = new V3(3, -7, 7);
+            p.headPitch = -0.7f; p.earBack = 0.8f; p.tuck = 1; p.tailBase = new V3(-13, 0, -4); p.tailUp = -1.2f; p.tailCurl = 0.62f; p.tailWave = 0;
+            return;
+        }
+
+        // Plant all four feet, then bend and straighten the legs over them.
+        float press = impact * (smooth(landingTime / 0.04f) - smooth((landingTime - 0.045f) / 0.11f));
+        float bounce = impact * (smooth((landingTime - 0.07f) / 0.09f) - smooth((landingTime - 0.16f) / 0.14f));
+        float spread = 1 - smooth((landingTime - 0.19f) / 0.17f);
+        p.fl += new V3(4, 4, 0) * spread; p.fr += new V3(4, -4, 0) * spread;
+        p.hl += new V3(-2, 3, 0) * spread; p.hr += new V3(-2, -3, 0) * spread;
+        p.hip.z += 3 * bounce - 9 * press; p.chest.z += 4 * bounce - 12 * press;
+        p.head.z += 5 * bounce - 14 * press; p.headPitch -= 0.17f * press;
+        p.earBack = 0.45f * press; p.tailUp += 0.32f * bounce;
+        p.headYaw = clamp(wrapAngle(-PI / 2 - heading), -0.25f, 0.25f);
+    }
     void walk(ref Pose p) {
         float a = 11, w = phase * 2 * PI;
         p.fl += foot(phase, a, 8); p.hr += foot(phase + 0.08f, a, 7); p.fr += foot(phase + 0.5f, a, 8); p.hl += foot(phase + 0.58f, a, 7);

@@ -22,7 +22,7 @@ static class Effects
     }
     static readonly System.Collections.Generic.Dictionary<string, FontFamily> fonts = new System.Collections.Generic.Dictionary<string, FontFamily>();
 
-    public static bool Active(Animator a) => a.toyShow > 0.02f || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall;
+    public static bool Active(Animator a) => a.burstTime >= 0 || a.toyShow > 0.02f || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall;
 
     /// Sets up `g` so that canvas units, y up, land on the picture.
     public static void Setup(Graphics g, int h, float scale, float ox = 0, float oy = 0)
@@ -41,6 +41,10 @@ static class Effects
         if (a.toyShow > 0.02f) Toys.Draw(g, a);
         switch (a.act)
         {
+            case Act.roll:
+            case Act.run:
+                if (a.burstTime >= 0 && s.animal != Animal.picture) Landing(g, f, a.burstTime, a.landingSide);
+                break;
             case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:
             {
                 float k = (t - 0.09f) / 0.3f; if (k <= 0 || k >= 1) break;
@@ -101,6 +105,37 @@ static class Effects
             var col = Style.Rgb(cols[i % 8]); var pts = f.bones[i].Select(p => new PointF(p.x, p.y)).ToArray();
             Line(g, pts, col, 1.3f, null);
             using (var p = new Pen(col, 0.7f)) foreach (var q in pts) { g.FillEllipse(Brushes.White, q.X - 1.5f, q.Y - 1.5f, 3, 3); g.DrawEllipse(p, q.X - 1.5f, q.Y - 1.5f, 3, 3); }
+        }
+    }
+
+    // Fan three marks out from the front foot and two from the back. Draw the dots
+    // separately from the stems so the marks read the same at cursor size on both platforms.
+    static void Landing(Graphics g, RigFrame f, float age, float front)
+    {
+        float k = M.clamp01(age / 0.34f), travel = 1 - (1 - k) * (1 - k) * (1 - k);
+        float fade = 1 - M.smooth((k - 0.48f) / 0.52f);
+        float pop = (0.38f + 0.62f * M.smooth(k / 0.21f)) * (0.65f + 0.35f * fade);
+        var yellow = Fade(Color.Gold, fade); var ink = Fade(Style.Rgb("553317"), fade);
+        using (var mark = new GraphicsPath())
+        {
+            mark.AddBezier(-1.6f, -1, -2, 3, -4.6f, 10, 0, 10);
+            mark.AddBezier(0, 10, 4.6f, 10, 2, 3, 1.6f, -1);
+            mark.CloseFigure(); mark.AddEllipse(-2.2f, -8, 4.4f, 4.4f);
+            void Bang(float side, float dx, float dy, float tilt, float size)
+            {
+                var foot = side < 0 ? f.leftFoot : f.rightFoot;
+                var state = g.Save();
+                // A far paw projects higher on screen. Keep its marks below the muzzle.
+                g.TranslateTransform(foot.x + side * (7 + dx * travel), Math.Min(foot.y, Rig.OriginY) - 4 + dy * travel);
+                g.RotateTransform(-side * tilt * 57.3f); g.ScaleTransform(size * pop, size * pop);
+                Shape(g, mark, yellow, ink);
+                g.Restore(state);
+            }
+            Bang(front, 22, 26, 0.38f, 1.13f);
+            Bang(front, 34, 9, 0.8f, 0.94f);
+            Bang(front, 23, -10, 1.16f, 0.76f);
+            Bang(-front, 20, 22, 0.48f, 1.03f);
+            Bang(-front, 30, -2, 1.02f, 0.87f);
         }
     }
 

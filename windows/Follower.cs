@@ -22,7 +22,7 @@ sealed class Follower
     public readonly Animator anim = new Animator();
     public P2 pos = new P2(400, 400);
     public double size = 1;             // points per rig unit
-    public bool allowSleep = true;
+    public bool allowSleep = true, allowLanding = true;
     public Plaything toy = Plaything.none;      // what it plays with when nothing happens
     public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
     public double shrink = 1, idle, gap;
@@ -100,6 +100,9 @@ sealed class Follower
         if (!m.left) { downAt = null; dragging = false; } else if (downAt is P2 d && hypot(m.p.x - d.x, m.p.y - d.y) > 6) dragging = true;
         scrollIdle = m.scroll != 0 ? 0 : scrollIdle + dt;
         bool moving = unit > 26 || err > 9 * k;
+        bool running = unit > (act == Act.run ? 190 : 260);
+        // Turning back towards the viewer moves the feet even with the pointer at rest.
+        bool movingPointer = moving && (moved > 0 || idle < 0.3);
         void Hit(Act a) { anim.play(a, true); cue = a; }
         if (shake is Act s)
         {
@@ -116,11 +119,17 @@ sealed class Follower
             if (again) anim.step(0.13f);        // already talking: skip the pop-in
         }
         else if (act.Duration() != null && !anim.finished && !(moving && (act == Act.stretch || act == Act.wake) && dist > 70 * k)) { }
-        else if (scrollIdle < 0.32 && (Math.Abs(m.scroll) > 0 || act == Act.roll)) { if (act != Act.roll) cue = Act.roll; anim.play(Act.roll); }
+        else if (scrollIdle < 0.32 && (Math.Abs(m.scroll) > 0 || act == Act.roll))
+        {
+            if (act != Act.roll) cue = Act.roll;
+            anim.play(Act.roll, anim.landing);
+        }
+        else if (act == Act.roll && allowLanding && !m.busy && !(movingPointer && running) && anim.landingTime < 0.36f)
+            anim.land((float)dt, movingPointer);
         else if (moving)
         {
             if (act == Act.sleep && anim.t > 3 && dist < 90 * k) anim.play(Act.wake);
-            else anim.play(unit > (act == Act.run ? 190 : 260) ? Act.run : Act.walk);
+            else anim.play(running ? Act.run : Act.walk);
         }
         else if (m.busy) anim.play(Act.loading);
         else if (act == Act.sleep && idle < 0.1) anim.play(Act.wake);

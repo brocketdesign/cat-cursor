@@ -36,8 +36,56 @@ enum SelfTest {
         f = fresh(); check("middle click", run(0.1, f) { _, i in var m = at(500, 500); m.otherClicks = i == 2 ? 1 : 0; return m }.contains(.bothPaws))
         f = fresh(); check("drag", run(0.5, f) { t, i in var m = at(500 + 100 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m }.contains(.drag))
         _ = run(1, f) { _, _ in at(550, 500) }; check("drag ends", f.anim.act == .idle, f.anim.act.rawValue)
-        f = fresh(); check("scroll rolls", run(0.4, f) { _, _ in var m = at(500, 500); m.scroll = 4; return m }.contains(.roll))
-        _ = run(1, f) { _, _ in at(500, 500) }; check("roll ends", f.anim.act == .idle, f.anim.act.rawValue)
+        func wheel(_ delta: CGFloat) -> MouseSample { var m = at(500, 500); m.scroll = delta; return m }
+        f = fresh(); var landings = 0, rollCues = 0; var crouch: Float = 0
+        // Reverse halfway through a continuous scroll, then leave the pointer still for one second.
+        for frame in -23...60 {
+            let before = f.anim.landingTime
+            f.step(1 / 60, wheel(frame <= -12 ? 4 : frame <= 0 ? -4 : 0))
+            if f.cue == .roll { rollCues += 1 }
+            if before < 0 && f.anim.landingTime >= 0 { landings += 1 }
+            let p = f.anim.pose
+            if frame == 18 { check("scroll rolls until the wheel settles", f.anim.act == .roll && landings == 0) }
+            if frame == 26 { check("no burst in midair", p.lift > 0 && !Effects.active(f.anim)) }
+            if frame == 29 {
+                let grounded = [p.fl, p.fr, p.hl, p.hr].allSatisfy { abs($0.z - 5) < 0.5 }
+                check("burst at four-paw contact", Effects.active(f.anim) && grounded && p.lift == 0 && abs(wrapAngle(p.rollY)) < 0.01)
+            }
+            if frame == 32 { crouch = p.chest.z; check("lands with paws spread", p.fl.y - p.fr.y > 14 && p.hl.y - p.hr.y > 15) }
+            if frame == 42 { check("rebounds after landing", f.anim.landingTime > 0 && p.chest.z > crouch + 1) }
+        }
+        check("one landing and sound across scroll reversal", landings == 1 && rollCues == 1)
+        check("roll ends", f.anim.act == .idle && !f.anim.landing && !Effects.active(f.anim), f.anim.act.rawValue)
+        func afterScroll(_ allow: Bool = true) -> Follower { let q = fresh(); q.allowLanding = allow; q.step(1 / 60, wheel(4)); _ = run(0.55, q) { _, _ in at(500, 500) }; return q }
+        f = afterScroll(false); check("stickers skip landing", f.anim.act == .idle && f.anim.landingTime < 0)
+        f = afterScroll(); check("single wheel tick lands", f.anim.act == .roll && f.anim.landingTime > 0)
+        f.step(1 / 60, wheel(-4)); check("scroll resumes during landing", f.anim.act == .roll && f.anim.landingTime < 0)
+        // Same wheel gesture in eight directions, with a walk or a run already in progress.
+        for dir in 0..<8 { for fast in [false, true] {
+            let angle = CGFloat(dir) * .pi / 4
+            f = fresh(); var burst = false, runFrame = -1; var low: Float = 100
+            for frame in -20...48 {
+                let d = CGFloat(frame + 20) * (fast ? 6 : 1.5)
+                var m = at(500 + d * cos(angle), 500 + d * sin(angle))
+                if frame <= 0 { m.scroll = dir % 2 == 0 ? 4 : -4 }
+                f.step(1 / 60, m)
+                if f.anim.act == .run && runFrame < 0 { runFrame = frame }
+                if Effects.active(f.anim) { burst = true; low = min(low, f.anim.pose.chest.z) }
+            }
+            if fast { check("roll straight into run at \(dir * 45) degrees", runFrame == 20 && !burst) }
+            else { check("light landing into walk at \(dir * 45) degrees", burst && low > crouch + 1 && low < 34 && f.anim.act == .walk && !Effects.active(f.anim)) }
+        } }
+        f = fresh(); f.size = 0.4; f.step(1 / 120, wheel(4))
+        for i in 1...90 { f.step(1 / 120, at(500 + CGFloat(i) * 0.4, 500)) }
+        check("subpixel motion gets the shorter landing", f.anim.act == .walk)
+        f = fresh(); f.step(1 / 60, wheel(4)); _ = run(0.4, f) { _, _ in at(500, 500) }
+        f.step(1 / 60, at(700, 500)); check("sprint in midair skips the burst", f.anim.act == .run && !Effects.active(f.anim))
+        f = afterScroll(); f.step(1 / 60, at(700, 500))
+        check("sprint after contact keeps the burst briefly", f.anim.act == .run && !f.anim.landing && Effects.active(f.anim))
+        _ = run(0.1, f) { t, _ in at(700 + 400 * t, 500) }; check("burst fades while running", !Effects.active(f.anim))
+        f = afterScroll(); f.allowLanding = false; f.step(1 / 60, at(500, 500))
+        check("switching to a sticker clears the landing", !f.anim.landing && !Effects.active(f.anim))
+        f = afterScroll(); var click = at(500, 500); click.leftClicks = 1; f.step(1 / 60, click); check("click interrupts landing", f.anim.act == .leftPaw && f.anim.landingTime < 0)
         f = fresh(); check("volume talks", run(0.1, f) { _, i in var m = at(500, 500); m.volume = i == 1 ? 0.5 : nil; return m }.contains(.meow))
         f = fresh(); check("busy waits", run(0.2, f) { _, _ in var m = at(500, 500); m.busy = true; return m }.contains(.loading))
         f = fresh(); var s = run(1.6, f) { t, _ in at(500 + 35 * CGFloat(sin(t * 2 * .pi * 3)), 500) }; check("gentle shake purrs", s.contains(.purr) && !s.contains(.fall))

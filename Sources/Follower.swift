@@ -15,7 +15,7 @@ final class Follower {
     let anim = Animator()
     var pos = CGPoint(x: 400, y: 400)
     var size: CGFloat = 1                 // points per rig unit
-    var allowSleep = true
+    var allowSleep = true, allowLanding = true
     var toy = Plaything.none              // what it plays with when nothing happens
     private(set) var shrink: CGFloat = 1
     private(set) var idle: Double = 0
@@ -103,6 +103,9 @@ final class Follower {
         if !m.left { downAt = nil; dragging = false } else if let d = downAt, hypot(m.p.x - d.x, m.p.y - d.y) > 6 { dragging = true }
         scrollIdle = m.scroll != 0 ? 0 : scrollIdle + dt
         let moving = unit > 26 || err > 9 * k
+        let running = unit > (act == .run ? 190 : 260)
+        // Turning back towards the viewer moves the feet even with the pointer at rest.
+        let movingPointer = moving && (moved > 0 || idle < 0.3)
         if let s = shake {
             if s == .fall { anim.heading = cos(anim.heading) <= 0 ? -2.75 : -0.4; wanted = anim.heading }
             anim.play(s, restart: true); cue = s
@@ -118,10 +121,16 @@ final class Follower {
             if again { anim.step(0.13) }          // already talking: skip the pop-in
         }
         else if act.duration != nil, !anim.finished, !(moving && (act == .stretch || act == .wake) && dist > 70 * k) { }
-        else if scrollIdle < 0.32, abs(m.scroll) > 0 || act == .roll { if act != .roll { cue = .roll }; anim.play(.roll) }
+        else if scrollIdle < 0.32, abs(m.scroll) > 0 || act == .roll {
+            if act != .roll { cue = .roll }
+            anim.play(.roll, restart: anim.landing)
+        }
+        else if act == .roll, allowLanding, !m.busy, !(movingPointer && running), anim.landingTime < 0.36 {
+            anim.land(Float(dt), moving: movingPointer)
+        }
         else if moving {
             if act == .sleep, anim.t > 3, dist < 90 * k { anim.play(.wake) }
-            else { anim.play(unit > (act == .run ? 190 : 260) ? .run : .walk) }
+            else { anim.play(running ? .run : .walk) }
         }
         else if m.busy { anim.play(.loading) }
         else if act == .sleep, idle < 0.1 { anim.play(.wake) }

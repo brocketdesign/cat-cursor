@@ -38,7 +38,60 @@ static class SelfTest
         Check("left click", Does(0.1, Act.leftPaw, (i, b) => b.m.leftClicks = i == 2 ? 1 : 0)); Check("right click", Does(0.1, Act.rightPaw, (i, b) => b.m.rightClicks = i == 2 ? 1 : 0)); Check("middle click", Does(0.1, Act.bothPaws, (i, b) => b.m.otherClicks = i == 2 ? 1 : 0));
         f = Fresh(); Check("drag", Go(0.5, f, (t, i) => { var m = At(500 + 100 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m; }).Contains(Act.drag));
         Go(1, f, (t, i) => At(550, 500)); Check("drag ends", f.anim.act == Act.idle, f.anim.act);
-        Check("scroll rolls", Does(0.4, Act.roll, (i, b) => b.m.scroll = 4)); Go(1, f, (t, i) => At(500, 500)); Check("roll ends", f.anim.act == Act.idle, f.anim.act);
+        MouseSample Wheel(double delta) { var m = At(500, 500); m.scroll = delta; return m; }
+        f = Fresh(); int landings = 0, rollCues = 0; float crouch = 0;
+        // Reverse halfway through a continuous scroll, then leave the pointer still for one second.
+        for (int frame = -23; frame <= 60; frame++)
+        {
+            float before = f.anim.landingTime;
+            f.step(1 / 60.0, Wheel(frame <= -12 ? 4 : frame <= 0 ? -4 : 0));
+            if (f.cue == Act.roll) rollCues++;
+            if (before < 0 && f.anim.landingTime >= 0) landings++;
+            var p = f.anim.pose;
+            if (frame == 18) Check("scroll rolls until the wheel settles", f.anim.act == Act.roll && landings == 0);
+            if (frame == 26) Check("no burst in midair", p.lift > 0 && !Effects.Active(f.anim));
+            if (frame == 29)
+            {
+                bool grounded = new[] { p.fl, p.fr, p.hl, p.hr }.All(foot => Math.Abs(foot.z - 5) < 0.5f);
+                Check("burst at four-paw contact", Effects.Active(f.anim) && grounded && p.lift == 0 && Math.Abs(M.wrapAngle(p.rollY)) < 0.01f);
+            }
+            if (frame == 32) { crouch = p.chest.z; Check("lands with paws spread", p.fl.y - p.fr.y > 14 && p.hl.y - p.hr.y > 15); }
+            if (frame == 42) Check("rebounds after landing", f.anim.landingTime > 0 && p.chest.z > crouch + 1);
+        }
+        Check("one landing and sound across scroll reversal", landings == 1 && rollCues == 1);
+        Check("roll ends", f.anim.act == Act.idle && !f.anim.landing && !Effects.Active(f.anim), f.anim.act);
+        Follower AfterScroll(bool allow = true) { var q = Fresh(); q.allowLanding = allow; q.step(1 / 60.0, Wheel(4)); Go(0.55, q, (t, i) => At(500, 500)); return q; }
+        f = AfterScroll(false); Check("stickers skip landing", f.anim.act == Act.idle && f.anim.landingTime < 0);
+        f = AfterScroll(); Check("single wheel tick lands", f.anim.act == Act.roll && f.anim.landingTime > 0);
+        f.step(1 / 60.0, Wheel(-4)); Check("scroll resumes during landing", f.anim.act == Act.roll && f.anim.landingTime < 0);
+        // Same wheel gesture in eight directions, with a walk or a run already in progress.
+        for (int dir = 0; dir < 8; dir++) foreach (bool fast in new[] { false, true })
+        {
+            double angle = dir * Math.PI / 4;
+            f = Fresh(); bool burst = false; int runFrame = -1; float low = 100;
+            for (int frame = -20; frame <= 48; frame++)
+            {
+                double d = (frame + 20) * (fast ? 6 : 1.5);
+                var m = At(500 + d * Math.Cos(angle), 500 + d * Math.Sin(angle));
+                if (frame <= 0) m.scroll = dir % 2 == 0 ? 4 : -4;
+                f.step(1 / 60.0, m);
+                if (f.anim.act == Act.run && runFrame < 0) runFrame = frame;
+                if (Effects.Active(f.anim)) { burst = true; low = Math.Min(low, f.anim.pose.chest.z); }
+            }
+            if (fast) Check($"roll straight into run at {dir * 45} degrees", runFrame == 20 && !burst);
+            else Check($"light landing into walk at {dir * 45} degrees", burst && low > crouch + 1 && low < 34 && f.anim.act == Act.walk && !Effects.Active(f.anim));
+        }
+        f = Fresh(); f.size = 0.4; f.step(1 / 120.0, Wheel(4));
+        for (int i = 1; i <= 90; i++) f.step(1 / 120.0, At(500 + i * 0.4, 500));
+        Check("subpixel motion gets the shorter landing", f.anim.act == Act.walk);
+        f = Fresh(); f.step(1 / 60.0, Wheel(4)); Go(0.4, f, (t, i) => At(500, 500));
+        f.step(1 / 60.0, At(700, 500)); Check("sprint in midair skips the burst", f.anim.act == Act.run && !Effects.Active(f.anim));
+        f = AfterScroll(); f.step(1 / 60.0, At(700, 500));
+        Check("sprint after contact keeps the burst briefly", f.anim.act == Act.run && !f.anim.landing && Effects.Active(f.anim));
+        Go(0.1, f, (t, i) => At(700 + 400 * t, 500)); Check("burst fades while running", !Effects.Active(f.anim));
+        f = AfterScroll(); f.allowLanding = false; f.step(1 / 60.0, At(500, 500));
+        Check("switching to a sticker clears the landing", !f.anim.landing && !Effects.Active(f.anim));
+        f = AfterScroll(); var click = At(500, 500); click.leftClicks = 1; f.step(1 / 60.0, click); Check("click interrupts landing", f.anim.act == Act.leftPaw && f.anim.landingTime < 0);
         Check("volume talks", Does(0.1, Act.meow, (i, b) => b.m.volume = i == 1 ? 0.5f : (float?)null)); Check("busy waits", Does(0.2, Act.loading, (i, b) => b.m.busy = true));
         f = Fresh(); var s = Go(1.6, f, (t, i) => At(500 + 35 * Math.Sin(t * 2 * Math.PI * 3), 500)); Check("gentle shake purrs", s.Contains(Act.purr) && !s.Contains(Act.fall));
         f = Fresh(); s = Go(1.6, f, (t, i) => At(500 + 150 * Math.Sin(t * 2 * Math.PI * 4), 500)); Check("hard shake falls", s.Contains(Act.fall) && !s.Contains(Act.purr));

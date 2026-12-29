@@ -3,7 +3,7 @@ import AppKit
 /// Hand-drawn extras around the character: speech bubble, Zzz, hearts, stars, tap marks.
 enum Effects {
     static func active(_ a: Animator) -> Bool {
-        if a.toyShow > 0.02 { return true }
+        if a.burstTime >= 0 || a.toyShow > 0.02 { return true }
         switch a.act {
         case .leftPaw, .rightPaw, .bothPaws, .sleep, .meow, .purr, .fall: return true
         default: return false
@@ -16,6 +16,8 @@ enum Effects {
         c.setLineCap(.round); c.setLineJoin(.round)
         if a.toyShow > 0.02 { Plaything.draw(c, a) }
         switch a.act {
+        case .roll, .run:
+            if a.burstTime >= 0 && s.animal != .picture { landing(c, f, CGFloat(a.burstTime), CGFloat(a.landingSide)) }
         case .leftPaw, .rightPaw, .bothPaws:
             let k = (t - 0.09) / 0.3
             guard k > 0, k < 1 else { break }
@@ -77,6 +79,33 @@ enum Effects {
                 for p in pts { let r: CGFloat = 1.5; c.setFillColor(.white); c.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)); c.setStrokeColor(col.cgColor); c.setLineWidth(0.7); c.strokeEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
             }
         }
+    }
+
+    // Fan three marks out from the front foot and two from the back.
+    private static func landing(_ c: CGContext, _ f: RigFrame, _ age: CGFloat, _ front: CGFloat) {
+        let k = min(1, age / 0.34), travel = 1 - (1 - k) * (1 - k) * (1 - k)
+        let fade = 1 - CGFloat(smooth(Float((k - 0.48) / 0.52)))
+        let pop = (0.38 + 0.62 * CGFloat(smooth(Float(k / 0.21)))) * (0.65 + 0.35 * fade)
+        let yellow = NSColor(hex: "FFD700").withAlphaComponent(fade), ink = NSColor(hex: "553317").withAlphaComponent(fade)
+        let mark = CGMutablePath()
+        mark.move(to: CGPoint(x: -1.6, y: -1))
+        mark.addCurve(to: CGPoint(x: 0, y: 10), control1: CGPoint(x: -2, y: 3), control2: CGPoint(x: -4.6, y: 10))
+        mark.addCurve(to: CGPoint(x: 1.6, y: -1), control1: CGPoint(x: 4.6, y: 10), control2: CGPoint(x: 2, y: 3))
+        mark.closeSubpath(); mark.addEllipse(in: CGRect(x: -2.2, y: -8, width: 4.4, height: 4.4))
+        func bang(_ side: CGFloat, _ dx: CGFloat, _ dy: CGFloat, _ tilt: CGFloat, _ size: CGFloat) {
+            let foot = side < 0 ? f.leftFoot : f.rightFoot
+            c.saveGState()
+            // A far paw projects higher on screen. Keep its marks below the muzzle.
+            c.translateBy(x: CGFloat(foot.x) + side * (7 + dx * travel), y: CGFloat(min(foot.y, originU.y)) - 4 + dy * travel)
+            c.rotate(by: -side * tilt); c.scaleBy(x: size * pop, y: size * pop)
+            shape(c, mark, yellow, ink)
+            c.restoreGState()
+        }
+        bang(front, 22, 26, 0.38, 1.13)
+        bang(front, 34, 9, 0.8, 0.94)
+        bang(front, 23, -10, 1.16, 0.76)
+        bang(-front, 20, 22, 0.48, 1.03)
+        bang(-front, 30, -2, 1.02, 0.87)
     }
 
     private static func line(_ c: CGContext, _ p: [CGPoint], _ col: NSColor, _ w: CGFloat, halo: NSColor?) {
