@@ -90,9 +90,9 @@ enum Thumbs {
 struct Studio: View {
     @ObservedObject var model: Model
     @StateObject var stage = Stage()
-    @State var tab = CommandLine.arguments.contains("--cursortab") ? 5 : 0
-    @State private var confirmDelete: Style?
-    @State private var speaking = false
+    @ViewState var tab = CommandLine.arguments.contains("--cursortab") ? 5 : 0
+    @ViewState private var confirmDelete: Style?
+    @ViewState private var speaking = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -208,8 +208,8 @@ struct Settings: View {
 struct StyleEditor: View {
     @ObservedObject var model: Model
     let tab: Int
-    @State private var shown: Style?
-    @State private var wait: DispatchWorkItem?       // the pictures on the tiles follow a moment later, so dragging stays smooth
+    @ViewState private var shown: Style?
+    @ViewState private var wait: DispatchWorkItem?       // the pictures on the tiles follow a moment later, so dragging stays smooth
     private func bind<T>(_ k: WritableKeyPath<Style, T>) -> Binding<T> { Binding(get: { model.current[keyPath: k] }, set: { v in model.edit { $0[keyPath: k] = v } }) }
     private func color(_ t: String, _ k: WritableKeyPath<Style, String>) -> some View { Swatches(label: t, look: model.look, hex: bind(k)) }
     private func slider(_ t: String, _ p: Bit, _ k: WritableKeyPath<Style, Float>, _ r: ClosedRange<Double>) -> some View {
