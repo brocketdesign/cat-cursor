@@ -109,6 +109,7 @@
     "cursor.hideArrow": "隐藏系统鼠标箭头",
     "cursor.dot": "点击位置显示小圆点",
     "cursor.typing": "打字时让到一边",
+    "cursor.games.windows": "全屏或无边框游戏时隐藏",
     "cursor.naps": "离开时打盹",
     "cursor.sounds": "音效",
     "cursor.volume": "音量",

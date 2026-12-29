@@ -27,6 +27,7 @@ sealed class Ears : NativeWindow, IDisposable
 {
     public int left, right, other, events; public double scroll;
     readonly byte[] buf = new byte[128];
+    public void Clear() { left = right = other = events = 0; scroll = 0; }
     public Ears()
     {
         CreateHandle(new CreateParams { Parent = (IntPtr)(-3) });
@@ -81,6 +82,8 @@ sealed class Overlay
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
             float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
+            bool paused = false;
+            IntPtr lastWindow = IntPtr.Zero;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
             {
@@ -90,6 +93,47 @@ sealed class Overlay
                 if (Native.GetCursorPos(out var spot)) at = spot;       // refused on the permission screen: stay where we were
                 var ci = new Native.CURSORINFO { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.CURSORINFO)) }; bool known = Native.GetCursorInfo(ref ci);
 
+                // Handle Alt+Tab before consuming any clicks. Recheck size on the slow
+                // cadence as a game may switch display mode without changing HWND.
+                var foreground = script == null && model.set.pauseInGames ? Native.GetForegroundWindow() : IntPtr.Zero;
+                if (foreground != lastWindow || slow > 0.2)
+                {
+                    lastWindow = foreground;
+                    bool game = GamePause.Matches(foreground);
+                    if (game != paused)
+                    {
+                        paused = game;
+                        yarn.SetPaused(paused);
+                        if (paused)
+                        {
+                            win.Show(false);
+                            SystemPointer.Restore();
+                            pointer = "own";
+                        }
+                        else
+                        {
+                            slow = 1;
+                            follower.jump(new P2(at.x / S, -at.y / S));
+                            typing = false;
+                            fade = 0;
+                            win.Present(at.x, at.y, 0);
+                            win.Show(true);
+                            ears.Clear();
+                            said = null;
+                            var resumeInput = new Native.LASTINPUT { size = 8 };
+                            Native.GetLastInputInfo(ref resumeInput);
+                            lastInput = resumeInput.time;
+                        }
+                    }
+                }
+                if (paused)
+                {
+                    if (slow > 0.2) slow = 0;
+                    ears.Clear();
+                    Thread.Sleep(40);
+                    continue;
+                }
+
                 if (slow > 0.2)     // things that only need checking a few times a second
                 {
                     slow = 0; swapped = Native.GetSystemMetrics(23) != 0;
@@ -98,8 +142,7 @@ sealed class Overlay
                     busy = known && (ci.cursor == SystemPointer.Starting || ci.cursor == SystemPointer.Wait);
                     var gt = new Native.GUITHREAD { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.GUITHREAD)) };
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
-                    away = script == null && Native.SHQueryUserNotificationState(out int q) == 0 && q == 3;       // a full-screen game
-                    var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
+                    var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away = hears == Hearing.elsewhere;
                     if (!away) win.Raise();     // the taskbar comes forward whenever it is used
                 }
                 // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
@@ -112,8 +155,8 @@ sealed class Overlay
                     m = new MouseSample { p = new P2(at.x / S, -at.y / S), left = Down(swapped ? 2 : 1), right = Down(swapped ? 1 : 2), other = Down(4), leftClicks = swapped ? ears.right : ears.left, rightClicks = swapped ? ears.left : ears.right, otherClicks = ears.other, scroll = ears.scroll, volume = said, busy = busy, small = menu, typed = typed };
                     said = null;
                 }
+                ears.Clear();
                 if (typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;
-                ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
 
                 double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
                 var was = follower.pos; follower.step(dt, m);
@@ -161,12 +204,20 @@ sealed class Yarn
     public bool Present => win != null;
     public bool Moving => win != null && (grabbed || M.hypot(vx, vy) > 3);
 
+    bool paused;
+    public void SetPaused(bool value)
+    {
+        paused = value;
+        grabbed = false;
+        win?.Show(!paused);
+    }
+
     public void Toss()
     {
         Native.GetCursorPos(out var p); S = Native.Scale(p); gone = false;
         if (win == null) win = new Ball { grab = () => { grabbed = true; vx = vy = 0; }, away = () => gone = true };
         x = lx = p.x; y = ly = p.y; vx = M.random(380, 620) * (M.random(0, 1) < 0.5 ? 1 : -1) * S; vy = M.random(-300, 300) * S;
-        Paint(); win.Show(true); win.Raise();
+        Paint(); if (!paused) { win.Show(true); win.Raise(); }
     }
     public void Remove() { win?.Dispose(); win = null; grabbed = false; }
 

@@ -109,6 +109,7 @@
     "cursor.hideArrow": "通常の矢印を隠す",
     "cursor.dot": "クリックする位置に点を表示",
     "cursor.typing": "入力中はどいてもらう",
+    "cursor.games.windows": "全画面・ボーダーレスのゲーム中は非表示",
     "cursor.naps": "離れている間は昼寝",
     "cursor.sounds": "効果音",
     "cursor.volume": "音量",

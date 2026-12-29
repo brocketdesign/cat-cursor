@@ -23,6 +23,8 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 
 There is nothing else to install. The cat's icon sits next to the clock, and Control-Alt-Shift-C turns it on or off. To remove the app, quit it from that icon and delete the file.
 
+On Windows, **Hide in full-screen and borderless games** hides the cat while the focused window fills a monitor or a borderless window fills its work area. Chromium and Firefox windows keep the cat. Other full-screen apps can also trigger hiding.
+
 ## Turning it off
 
 The app asks for no permissions and never goes online. On a Mac, to turn the cat off, press Control-Option-Command-C or use its menu bar icon. Quitting brings your normal arrow back.
