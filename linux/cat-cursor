@@ -1,0 +1,302 @@
+#!/usr/bin/python3 -B
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from time import monotonic
+
+import cairo
+import gi
+
+os.environ['GDK_BACKEND'] = 'x11'
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, Gio, GLib, Gtk
+from pet import COATS, draw, location
+
+ROOT = Path(__file__).resolve().parent.parent
+CONFIG = Path(GLib.get_user_config_dir()) / 'cat-cursor' / 'linux.json'
+APP = 'io.github.brocketdesign.CatCursor'
+POINTER = APP + '.Pointer'
+AUTOSTART = CONFIG.parent.parent / 'autostart' / (APP + '.desktop')
+LAUNCHER = Path(GLib.get_user_data_dir()) / 'applications' / (APP + '.desktop')
+UUID = 'cat-pointer@brocketdesign.github.io'
+LANGUAGES = {'en': 'English'}
+if (ROOT / 'Languages/id.json').exists():
+    LANGUAGES['id'] = 'Bahasa Indonesia'
+DEFAULT = dict(style='midnight', size=96, opacity=1., sounds=False, naps=True, coat='',
+               language=next((s for s in GLib.get_language_names() if s in LANGUAGES), 'en'))
+
+
+def settings():
+    if not CONFIG.exists():
+        return DEFAULT.copy()
+    data = json.loads(CONFIG.read_text())
+    cfg = DEFAULT | data
+    color = Gdk.RGBA()
+    if (cfg['style'] not in COATS or cfg['language'] not in LANGUAGES
+            or not 48 <= cfg['size'] <= 180 or not .3 <= cfg['opacity'] <= 1
+            or (cfg['coat'] and not color.parse(cfg['coat']))):
+        raise ValueError(f'Invalid Cat Cursor settings: {CONFIG}')
+    return cfg
+
+
+class CatCursor(Gtk.Application):
+    def do_activate(self):
+        if self.get_windows():
+            self.window.present()
+            return
+        self.cfg = settings()
+        self.window = Gtk.ApplicationWindow(application=self, title='Cat Cursor')
+        self.window.set_icon_name('face-smile')
+        self.window.set_resizable(False)
+        self.window.connect('delete-event', self.close_window)
+        self.overlay = Gtk.Window(type=Gtk.WindowType.POPUP)
+        self.overlay.set_visual(self.overlay.get_screen().get_rgba_visual())
+        self.overlay.set_app_paintable(True)
+        self.overlay.set_accept_focus(False)
+        self.overlay.set_keep_above(True)
+        self.overlay.connect('realize', lambda w: w.input_shape_combine_region(cairo.Region()))
+        self.overlay.connect('draw', self.paint)
+        self.sample = None
+        self.yarn = self.moving = self.pressed = False
+        self.last = monotonic()
+        self.tick = self.owner = 0
+        self.position = None
+        self.setup()
+        self.bus = self.get_dbus_connection()
+        self.subscription = self.bus.signal_subscribe('org.gnome.Shell', POINTER, None, '/Pointer',
+            None, Gio.DBusSignalFlags.NONE, self.motion)
+        self.connect_pointer()
+        self.refresh()
+        self.window.present()
+
+    def connect_pointer(self):
+        if not self.owner:
+            self.owner = Gio.bus_own_name_on_connection(self.bus, POINTER, Gio.BusNameOwnerFlags.NONE, None, None)
+        subprocess.Popen(['gnome-extensions', 'enable', UUID], stderr=subprocess.DEVNULL)
+
+    def do_shutdown(self):
+        if hasattr(self, 'bus'):
+            self.bus.signal_unsubscribe(self.subscription)
+            self.pause()
+            self.overlay.destroy()
+        Gtk.Application.do_shutdown(self)
+
+    def close_window(self, window, event):
+        if self.sample is None:
+            self.quit()
+        else:
+            window.hide()
+        return True
+
+    def save(self, **updates):
+        self.cfg.update(updates)
+        CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        GLib.file_set_contents(str(CONFIG), json.dumps(self.cfg).encode())
+        self.preview.queue_draw()
+        Gtk.Widget.set_opacity(self.overlay, self.cfg['opacity'])
+        if self.sample:
+            self.animate()
+
+    def setup(self):
+        if self.window.get_child():
+            self.window.get_child().destroy()
+        lang = self.cfg['language']
+        self.tr = json.loads((ROOT / 'Languages' / f'{lang}.json').read_text())['texts']
+        self.id = lang == 'id'
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=20)
+        self.window.add(box)
+
+        def row(title, widget):
+            line = Gtk.Box(spacing=24)
+            line.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
+            line.pack_end(widget, False, False, 0)
+            box.add(line)
+
+        def combo(title, options, key, callback):
+            widget = Gtk.ComboBoxText()
+            for value, label in options.items():
+                widget.append(value, label)
+            widget.set_active_id(self.cfg[key])
+            widget.connect('changed', lambda w: callback(w.get_active_id()))
+            row(title, widget)
+
+        def language(value):
+            self.save(language=value)
+            self.setup()
+
+        def style(value):
+            self.save(style=value, coat='')
+            self.color.set_rgba(self.rgba())
+
+        self.preview = Gtk.DrawingArea(height_request=116)
+        self.preview.connect('draw', self.paint)
+        box.add(self.preview)
+        self.status = Gtk.Label(wrap=True, max_width_chars=42)
+        box.add(self.status)
+        if len(LANGUAGES) > 1:
+            combo(self.tr['language.title'], LANGUAGES, 'language', language)
+        combo(self.tr['edit.character'], {k: self.tr['style.' + k] for k in COATS}, 'style', style)
+        self.color = Gtk.ColorButton(rgba=self.rgba())
+        self.color.connect('color-set', lambda w: self.save(coat=w.get_rgba().to_string()))
+        row(self.tr['edit.mainColour'], self.color)
+        for key, low, high, step in [('size', 48, 180, 1), ('opacity', .3, 1, .05)]:
+            scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
+            scale.set_value(self.cfg[key])
+            scale.set_size_request(180, -1)
+            scale.set_value_pos(Gtk.PositionType.RIGHT)
+            scale.connect('value-changed', lambda w, k=key: self.save(**{k: w.get_value()}))
+            row(self.tr['cursor.' + key], scale)
+        for key in ('sounds', 'naps'):
+            switch = Gtk.Switch(active=self.cfg[key])
+            switch.connect('notify::active', lambda w, _, k=key: self.save(**{k: w.get_active()}))
+            row(self.tr['cursor.' + key], switch)
+        startup = Gtk.Switch(active=AUTOSTART.is_symlink() and AUTOSTART.readlink() == LAUNCHER)
+        startup.set_sensitive(startup.get_active() or not os.path.lexists(AUTOSTART))
+        startup.connect('state-set', self.autostart)
+        row(self.tr['cursor.login'], startup)
+        toy = Gtk.Switch(active=self.yarn)
+        toy.connect('notify::active', self.play)
+        row(self.tr['toy.yarn'], toy)
+        buttons = Gtk.Box(spacing=8, homogeneous=True)
+        box.add(buttons)
+        self.control = Gtk.Button()
+        self.control.connect('clicked', self.toggle)
+        buttons.add(self.control)
+        close = Gtk.Button(label='Sembunyikan' if self.id else 'Hide window')
+        close.connect('clicked', lambda _: self.window.hide())
+        buttons.add(close)
+        quit_button = Gtk.Button(label='Keluar' if self.id else 'Quit')
+        quit_button.connect('clicked', lambda _: self.quit())
+        buttons.add(quit_button)
+        Gtk.Widget.set_opacity(self.overlay, self.cfg['opacity'])
+        self.refresh()
+        self.window.show_all()
+
+    def autostart(self, widget, enabled):
+        try:
+            if enabled:
+                AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
+                AUTOSTART.symlink_to(LAUNCHER)
+            elif AUTOSTART.is_symlink() and AUTOSTART.readlink() == LAUNCHER:
+                AUTOSTART.unlink()
+        except OSError as error:
+            self.status.set_text(str(error))
+            return True
+        return False
+
+    def rgba(self):
+        color = Gdk.RGBA()
+        color.parse(self.cfg['coat'] or COATS[self.cfg['style']])
+        return color
+
+    def refresh(self):
+        if self.sample:
+            message = 'Si kecil siap nemenin!' if self.id else 'Following your pointer'
+            button = 'Pause'
+        elif self.owner:
+            message = ('Helper belum connect. Logout, login lagi, lalu buka Cat Cursor.' if self.id else
+                       'Waiting for the GNOME helper. Log out, sign in and reopen Cat Cursor.')
+            button = 'Coba lagi' if self.id else 'Retry'
+        else:
+            message = 'Lagi break' if self.id else 'Paused'
+            button = 'Lanjut' if self.id else 'Resume'
+        self.control.set_label(button)
+        self.status.set_text(message)
+
+    def play(self, widget, _):
+        self.yarn = widget.get_active()
+        self.last = monotonic()
+        self.preview.queue_draw()
+        if self.sample:
+            self.animate()
+
+    def pause(self):
+        if self.owner:
+            Gio.bus_unown_name(self.owner)
+            self.owner = 0
+        self.sample = self.position = None
+        self.pressed = self.moving = False
+        self.overlay.hide()
+        if self.tick:
+            GLib.source_remove(self.tick)
+            self.tick = 0
+
+    def toggle(self, _):
+        if self.sample:
+            self.pause()
+        else:
+            self.connect_pointer()
+        self.refresh()
+
+    def motion(self, bus, sender, path, interface, signal, params):
+        if not self.owner:
+            return
+        if signal == 'Stopped':
+            self.pause()
+            self.refresh()
+            return
+        if signal != 'Motion' or params.get_type_string() != '(iiiiiiiibb)':
+            return
+        first = self.sample is None
+        self.sample = params.unpack()
+        if first:
+            self.refresh()
+        down, covered = self.sample[-2:]
+        if down and not self.pressed and not covered and self.cfg['sounds'] and shutil.which('pw-play'):
+            subprocess.Popen(['pw-play', str(ROOT / 'Sounds' / 'tap.wav')])
+        self.pressed = down
+        self.last = monotonic()
+        self.animate()
+
+    def animate(self):
+        if self.tick:
+            GLib.source_remove(self.tick)
+        self.tick = 0
+        if self.sample[-1]:
+            self.overlay.hide()
+            self.position = None
+            return
+        size = round(self.cfg['size'])
+        root = Gdk.get_default_root_window()
+        target = location(self.sample, (root.get_width(), root.get_height()), size)
+        current = self.position or target
+        self.position = tuple(a + round((b - a) * .35) if abs(b - a) > 2 else b for a, b in zip(current, target))
+        self.moving = self.position != target
+        if self.overlay.get_size_request()[0] != size:
+            self.overlay.set_size_request(size, size)
+            self.overlay.resize(size, size)
+        self.overlay.move(*self.position)
+        self.overlay.show()
+        self.overlay.queue_draw()
+        if self.window.get_visible():
+            self.preview.queue_draw()
+        delay = 20 if self.moving or self.yarn else 250 if self.sleeping() else 80
+        self.tick = GLib.timeout_add(delay, self.frame)
+
+    def frame(self):
+        self.tick = 0
+        self.animate()
+        return False
+
+    def sleeping(self):
+        return self.cfg['naps'] and not self.yarn and not self.pressed and monotonic() - self.last > 15
+
+    def paint(self, widget, cr):
+        if widget == self.overlay:
+            cr.set_operator(cairo.OPERATOR_CLEAR)
+            cr.paint()
+            cr.set_operator(cairo.OPERATOR_OVER)
+        size = min(widget.get_allocated_width(), widget.get_allocated_height())
+        cr.translate((widget.get_allocated_width() - size) / 2, 0)
+        color = self.rgba()
+        coat = '#' + ''.join(f'{round(c * 255):02x}' for c in (color.red, color.green, color.blue))
+        draw(cr, size, self.cfg['style'], coat, monotonic(), self.moving, self.pressed, self.sleeping(), self.yarn)
+        return True
+
+
+if __name__ == '__main__':
+    sys.exit(CatCursor(application_id=APP).run(sys.argv))

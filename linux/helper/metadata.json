@@ -1,0 +1,7 @@
+{
+  "uuid": "cat-pointer@brocketdesign.github.io",
+  "name": "Cat Cursor pointer",
+  "description": "Send pointer position, left button and monitor information to the running Cat Cursor app only.",
+  "shell-version": ["48"],
+  "url": "https://github.com/brocketdesign/cat-cursor"
+}

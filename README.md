@@ -10,6 +10,14 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 
 [Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
 
+## Linux (GNOME 48 on Wayland, experimental)
+
+Run `sh linux/install.sh` from a source checkout, sign out and back in, then open **Cat Cursor** in Applications. On Debian 13 this needs `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-3.0`, `gnome-shell` and `xwayland`. Install `pipewire-bin` for optional tap sounds. No root access is needed to run the installer. It refuses to overwrite an existing installation.
+
+The app enables a small GNOME extension that sends pointer position, left button state and monitor geometry/fullscreen status over the session bus while following is on. A separate GTK process draws a click-through XWayland window. This keeps the system pointer visible. Pause stops pointer sampling. Closing settings while following hides the window; reopen Cat Cursor to change settings or quit.
+
+This edition has its own 2D artwork, ten styles, coat color, size, opacity, naps and a yarn animation. It doesn't reproduce the Mac renderer or superhero effects. Run `/usr/bin/python3 -B linux/test_pet.py` to check the artwork and coordinates.
+
 ## Install on a Mac
 
 1. Download and open the zip, then drag **Cat Cursor** to your Applications folder.
