@@ -34,18 +34,31 @@ struct StageView: NSViewRepresentable {
         override func layout() { super.layout(); cat.frame = bounds; sparks.frame = bounds }
         override func viewDidMoveToWindow() {
             link?.invalidate(); link = nil
-            if window != nil { link = displayLink(target: self, selector: #selector(tick(_:))); link?.add(to: .main, forMode: .common) }
+            last = 0
+            if window != nil {
+                link = displayLink(target: self, selector: #selector(tick(_:)))
+                link?.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 30)
+                link?.add(to: .main, forMode: .common)
+            }
         }
         override func mouseDragged(with e: NSEvent) { stage.anim.heading = wrapAngle(stage.anim.heading + Float(e.deltaX) * 0.014) }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override var mouseDownCanMoveWindow: Bool { false }
         @objc func tick(_ l: CADisplayLink) {
-            let dt = last == 0 ? 1 / 60.0 : min(0.05, l.timestamp - last); last = l.timestamp
+            guard let window, window.occlusionState.contains(.visible), !window.isMiniaturized,
+                  !isHiddenOrHasHiddenAncestor else { last = 0; return }
+            let idle = stage.act == .idle || stage.act == .sleep || stage.act == .sit
+            let fps: Double = !window.isKeyWindow ? 5 : idle && NSEvent.pressedMouseButtons == 0 ? 15 : 30
+            let elapsed = l.timestamp - last
+            if last != 0 && elapsed < 1 / fps - 0.001 { return }
+            let dt = last == 0 ? 1 / 60.0 : min(0.2, elapsed); last = l.timestamp
             stage.anim.gait = stage.gait
             if stage.anim.finished { stage.anim.play(stage.act, restart: true) }
-            stage.anim.step(Float(dt)); cat.render(stage.anim, model.current, bones: stage.bones)
+            let s = model.current
+            stage.anim.step(Float(dt)); cat.render(stage.anim, s, bones: stage.bones)
+            if s.power == .none && !lit { stage.cue = nil; return }
             // The preview runs on the spot, so its trail is carried backwards instead.
-            let s = model.current, a = stage.anim, k = bounds.width / CGFloat(canvasW), h = CGFloat(a.heading), v: CGFloat = a.act == .run ? 420 : 0, feet = CGPoint(x: 120 * k, y: 58 * k)
+            let a = stage.anim, k = bounds.width / CGFloat(canvasW), h = CGFloat(a.heading), v: CGFloat = a.act == .run ? 420 : 0, feet = CGPoint(x: 120 * k, y: 58 * k)
             powers.step(dt, s.animal == .picture ? .none : s.power, style: s, feet: feet, k: k, act: a.act, cue: stage.cue, paw: CGPoint(x: feet.x + cos(h) * 33 * k, y: feet.y + sin(h) * 14 * k), drift: CGVector(dx: -cos(h) * v * k, dy: -sin(h) * v * 0.42 * k)); stage.cue = nil
             if !powers.empty || lit { lit = !powers.empty; sparks.show(powers.sparks(s, k: k), bounds) }
         }
@@ -75,6 +88,13 @@ struct Flow: Layout {
 }
 
 enum Thumbs {
+    private static var lastBadge: (Style, Look, NSImage)?
+    static func badge(_ s: Style, _ look: Look) -> NSImage {
+        if let (style, theme, icon) = lastBadge, style == s, theme == look { return icon }
+        let icon = Still.badge(s, px: 72, look: look).map { NSImage(cgImage: $0, size: NSSize(width: 36, height: 36)) } ?? NSImage()
+        lastBadge = (s, look, icon)
+        return icon
+    }
     private static var cache: [String: NSImage] = [:]
     static func image(_ s: Style, _ side: CGFloat = 72) -> NSImage {
         var k = s; k.id = ""; k.name = ""; let key = "\(side) \(k)"; if let i = cache[key] { return i }
@@ -97,7 +117,7 @@ struct Studio: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(nsImage: Still.badge(model.current, px: 72, look: model.look).map { NSImage(cgImage: $0, size: NSSize(width: 36, height: 36)) } ?? NSImage()).accessibilityHidden(true)
+                Image(nsImage: Thumbs.badge(model.current, model.look)).accessibilityHidden(true)
                 Text("Cat Cursor").font(.system(size: 17, weight: .bold))
                 Spacer()
                 looks; languages

@@ -142,7 +142,7 @@ final class Animator {
         if act != .roll, abs(pose.rollY) > .pi { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0 }
         let goal = target()
         let keepRoll = act == .roll
-        Pose.spring(&pose, &motion, goal, rate, min(dt, 0.05))
+        Pose.spring(&pose, &motion, goal, rate, min(dt, 0.2))
         if keepRoll { pose.rollY = goal.rollY; motion.rollY = 0 }
         pose.squash = max(-0.22, min(0.2, pose.squash)); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck)
         pose.earBack = max(-0.15, min(1, pose.earBack))
