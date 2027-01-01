@@ -15,17 +15,100 @@ static class SelfTest
     static void Check(string n, bool b, object note = null) { log.AppendLine((b ? "PASS " : "FAIL ") + n + "  " + note); ok &= b; }
     static MouseSample At(double x, double y) => new MouseSample { p = new P2(x, y) };
     static HashSet<Act> Go(double secs, Follower f, Func<double, int, MouseSample> g) { var s = new HashSet<Act>(); for (int i = 0; i < (int)(secs * 60); i++) { f.step(1 / 60.0, g(i / 60.0, i)); s.Add(f.anim.act); } return s; }
-    static Follower Fresh() { var f = new Follower { size = 0.72 }; f.jump(new P2(500, 500)); Go(1.5, f, (t, i) => At(500, 500)); return f; }
+    static Follower Fresh() { var f = new Follower { size = 0.72, makeRoom = false }; f.jump(new P2(500, 500)); Go(1.5, f, (t, i) => At(500, 500)); return f; }
+    static Follower Below(double x = 500, double y = 500)
+    {
+        var f = new Follower { size = 0.72, makeRoom = true }; f.jump(new P2(x, y - 30));
+        for (int i = 1; i <= 12; i++) f.step(1 / 60.0, At(x, y - 30 + 30 * i / 12.0));
+        for (int i = 0; i < 10; i++) f.step(1 / 60.0, At(x, y));
+        return f;
+    }
     static List<Act> Cues(double secs, Func<double, int, MouseSample> g) { var f = Fresh(); var l = new List<Act>(); for (int i = 0; i < (int)(secs * 60); i++) { f.step(1 / 60.0, g(i / 60.0, i)); if (f.cue is Act a) l.Add(a); } return l; }
 
     public static bool Logic(string path)
     {
         var f = Fresh(); Check("settles to idle", f.anim.act == Act.idle, f.anim.act);
-        var paw = Rig.ProjectGround(M.cos(f.anim.heading) * 33, M.sin(f.anim.heading) * 33);
-        Check("paws rest on the pointer", M.hypot(f.pos.x + paw.x * 0.72 - 500, f.pos.y + paw.y * 0.72 - 501) < 2);
+        var paw = Rig.ProjectGround(M.cos(f.anim.heading) * Follower.Reach, M.sin(f.anim.heading) * Follower.Reach);
+        Check("keeps a clear stand-off from the pointer", M.hypot(f.pos.x + paw.x * 0.72 - 500, f.pos.y + paw.y * 0.72 - 501) < 2 && f.gap > 22, f.gap);
         foreach (var (n, x, y) in new[] { ("right", 900.0, 500.0), ("left", 100, 500), ("up", 500, 900), ("down", 500, 100) }) { f = Fresh(); var r = Go(0.6, f, (t, i) => At(x, y)); Check("runs " + n, r.Contains(Act.run)); Check("catches up " + n, M.hypot(f.pos.x - x, f.pos.y - y) < 45, f.gap); }
         foreach (var (n, a) in new[] { ("right", 0f), ("left", M.PI), ("up", M.PI / 2), ("down", -M.PI / 2) }) foreach (var v in new[] { 60.0, 150, 400 })
-            { f = Fresh(); Go(1, f, (t, i) => At(500 + Math.Cos(a) * v * t, 500 + Math.Sin(a) * v * t)); Check($"faces {n} when going {n} at {v}", M.abs(M.wrapAngle(f.anim.heading - a)) < 0.3f, f.anim.heading); }
+            { f = Fresh(); f.makeRoom = true; Go(1, f, (t, i) => At(500 + Math.Cos(a) * v * (t + 1 / 60.0), 500 + Math.Sin(a) * v * (t + 1 / 60.0))); Check($"faces {n} when going {n} at {v}", M.abs(M.wrapAngle(f.anim.heading - a)) < 0.3f, f.anim.heading); }
+        foreach (var (n, vx, vy, covers) in new[] { ("right", 1.0, 0.0, false), ("left", -1.0, 0.0, false), ("down", 0.0, -1.0, false), ("up", 0.0, 1.0, true), ("up-right", 0.7, 0.7, false), ("up-left", -0.7, 0.7, false), ("down-right", 0.7, -0.7, false), ("down-left", -0.7, -0.7, false) })
+        {
+            f = new Follower { size = 0.72, makeRoom = true }; f.jump(new P2(500, 500));
+            for (int i = 1; i <= 60; i++) f.step(1 / 60.0, At(500 + vx * 2 * i, 500 + vy * 2 * i));
+            for (int i = 0; i < 120; i++) f.step(1 / 60.0, At(500 + vx * 120, 500 + vy * 120));
+            Check("makes room only when the resting cat covers the pointer (" + n + ")", f.Yielding == covers, f.Yielding);
+        }
+        f = Below(); int waitFrames = 0; while (!f.Yielding && waitFrames++ < 30) f.step(1 / 60.0, At(500, 500));
+        var beforeRoom = f.pos; float beforeNotice = f.anim.heading; Go(0.06, f, (t, i) => At(500, 500));
+        Check("pauses to notice without twisting in place", f.Yielding && M.hypot(f.pos.x - beforeRoom.x, f.pos.y - beforeRoom.y) < 0.01 && M.abs(M.wrapAngle(f.anim.heading - beforeNotice)) < 0.001, f.pos.x);
+        float beforeTurn = f.anim.heading; Go(0.1, f, (t, i) => At(500, 500));
+        Check("turns into the sidestep slowly", f.Yielding && M.abs(M.wrapAngle(f.anim.heading - beforeTurn)) < 0.55f, f.anim.heading - beforeTurn);
+        Check("giving way takes the shorter turn", M.abs(Follower.TurnTo(1.2f, -2.8f, true) - M.wrapAngle(-2.8f - 1.2f)) < 0.001f, Follower.TurnTo(1.2f, -2.8f, true));
+        Check("ordinary chasing still turns through the front", Follower.TurnTo(1.2f, -2.8f, false) < -3.5f, Follower.TurnTo(1.2f, -2.8f, false));
+        var madeRoom = Go(1.3, f, (t, i) => At(500, 500));
+        Check("makes room when the pointer rests", f.Yielding && f.gap > 50, f.gap);
+        Check("walks aside instead of being flung", madeRoom.Contains(Act.walk) && !madeRoom.Contains(Act.run), string.Join(",", madeRoom));
+        Go(0.6, f, (t, i) => At(500, 500));
+        Check("settles beside the pointer", f.anim.act == Act.idle, f.anim.act);
+        f = Below(); bool stepping = false, skated = false; int turnedFrames = 0;
+        double lastX = f.pos.x, lastY = f.pos.y; float lastHeading = f.anim.heading;
+        for (int i = 0; i < 180; i++)
+        {
+            f.step(1 / 60.0, At(500, 500));
+            bool moved = M.hypot(f.pos.x - lastX, f.pos.y - lastY) > 1e-4;
+            bool turning = M.abs(M.wrapAngle(f.anim.heading - lastHeading)) > 0.005f;
+            if (turning && f.Yielding) { turnedFrames++; if (moved && f.anim.act == Act.walk) stepping = true; else skated = true; }
+            lastX = f.pos.x; lastY = f.pos.y; lastHeading = f.anim.heading;
+        }
+        Check("turns only while stepping forward, never pivots in place", turnedFrames > 10 && stepping && !skated, $"{turnedFrames} {stepping} {skated}");
+        f = Below(); double peakStep = 0;
+        for (int i = 0; i < 130; i++) { var beforeStep = f.pos; f.step(1 / 60.0, At(500, 500)); peakStep = Math.Max(peakStep, M.hypot(f.pos.x - beforeStep.x, f.pos.y - beforeStep.y)); }
+        Check("eases into and out of the sidestep", peakStep < 3 && f.gap > 50, peakStep);
+        f = Below(); var down = At(500, 500); down.left = true; down.leftClicks = 1; f.step(1 / 60.0, down);
+        Check("starts making room on a click", f.Yielding);
+        foreach (var button in new[] { "left", "right", "middle" })
+        {
+            var q = Below(); var seenTap = new List<Act>();
+            for (int i = 0; i < 180; i++)
+            {
+                var m = At(500, 500);
+                if (i == 0)
+                {
+                    if (button == "left") { m.left = true; m.leftClicks = 1; }
+                    else if (button == "right") { m.right = true; m.rightClicks = 1; }
+                    else { m.other = true; m.otherClicks = 1; }
+                }
+                q.step(1 / 60.0, m); if (seenTap.Count == 0 || seenTap[seenTap.Count - 1] != q.anim.act) seenTap.Add(q.anim.act);
+            }
+            var tap = button == "left" ? Act.leftPaw : button == "right" ? Act.rightPaw : Act.bothPaws;
+            int tapAt = seenTap.IndexOf(tap), walkAt = seenTap.IndexOf(Act.walk);
+            Check(button + " click still taps before walking aside", tapAt >= 0 && walkAt > tapAt && !seenTap.Contains(Act.run), string.Join(",", seenTap));
+        }
+        f = Below(); f.workL = -10000; f.workR = 520; f.workB = -10000; f.workT = 10000; Go(0.8, f, (t, i) => At(500, 500));
+        Check("gives way toward the roomier side", f.Yielding && f.pos.x < 500, f.pos.x);
+        Go(1.5, f, (t, i) => At(500, 500)); var parked = f.pos; Go(0.2, f, (t, i) => At(510, 500));
+        Check("stays put while the pointer only fidgets", f.Yielding && M.hypot(f.pos.x - parked.x, f.pos.y - parked.y) < 1, f.pos.x);
+        double wasGap = f.gap; Go(0.15, f, (t, i) => At(540, 500)); Check("follows again once the pointer moves on", !f.Yielding && f.gap < wasGap, f.gap);
+        foreach (var scale in new[] { 0.36, 1.5 })
+        {
+            f = Below(); f.size = scale; Go(1.2, f, (t, i) => At(500, 500)); double nudge = 12 * scale;
+            Go(0.05, f, (t, i) => At(500 + nudge, 500)); bool stayed = f.Yielding;
+            Go(0.05, f, (t, i) => At(500 + nudge * 2.1, 500));
+            Check("fidget room scales with the cat at " + scale, stayed && !f.Yielding);
+        }
+        f = Below(500, 990); f.workL = -10000; f.workR = 10000; f.workB = -1000; f.workT = 1000;
+        Go(2.8, f, (t, i) => At(500, 990)); double wantLook = Math.Atan2((990 - f.pos.y) / 0.62, 500 - f.pos.x);
+        Check("stays inside the top edge and looks up toward the pointer", f.Yielding && f.pos.y + 176 * 0.72 <= 1000.01 && M.abs(M.wrapAngle(f.anim.heading - (float)wantLook)) < 0.35, $"{f.pos.y:0} {f.anim.heading:0.00} {wantLook:0.00}");
+        f = Below(); f.workL = 450; f.workR = 550; f.workB = -10000; f.workT = 10000; Go(0.6, f, (t, i) => At(500, 500));
+        Check("does not go aside when neither side has room", !f.Yielding);
+        f = Below(); Go(1.3, f, (t, i) => At(500, 500)); f.size = 1.2; Go(1.4, f, (t, i) => At(500, 500));
+        Check("watching distance follows a size change", f.Yielding && f.pos.x > 580 && f.gap > 75, $"{f.pos.x:0} {f.gap:0}");
+        f = Below(); Go(0.5, f, (t, i) => At(500, 500)); f.size = 1.2; Go(1.4, f, (t, i) => At(500, 500));
+        Check("retargets a size change during the walk", f.Yielding && f.pos.x > 565 && f.gap > 80, $"{f.pos.x:0} {f.gap:0}");
+        f = Below(); Go(0.05, f, (t, i) => At(500, 500)); f.workL = 450; f.workR = 550; Go(0.1, f, (t, i) => At(500, 500));
+        Check("stops making room if the space disappears", !f.Yielding);
         f = Fresh(); float worst = 0; Go(20, f, (t, i) =>
         {
             var m = At(500 + 380 * Math.Sin(t * 3.1) * Math.Cos(t * 1.7), 500 + 300 * Math.Sin(t * 2.3)); m.leftClicks = i % 47 == 0 ? 1 : 0; m.scroll = i % 200 < 30 ? 6 : 0;
@@ -123,7 +206,7 @@ static class SelfTest
         void Move(double x, double y) => Send((int)(x * 65535), (int)(y * 65535), 0, 0x8001);
         bool Saw(Act a) { lock (seen) return seen.Contains(a); }
         for (int i = 0; i < 40; i++) { Move(0.3 + i * 0.01, 0.5); Thread.Sleep(15); } Thread.Sleep(900); Native.GetCursorPos(out var at); Check("simulated mouse moves the pointer", Math.Abs(at.x - 0.69 * area.Width) < 5, at.x); Check("follows the real pointer", Saw(Act.run) || Saw(Act.walk)); double S = Native.Scale(at);
-        Check("stands at the real pointer", M.hypot(o.follower.pos.x - at.x / S, o.follower.pos.y + at.y / S) < 45, $"{o.follower.pos.x:0},{o.follower.pos.y:0} pointer {at.x},{at.y}"); Shot(Path.Combine(dir, "live.png"));
+        Check("stays with the real pointer after a sideways rest", !o.follower.Yielding && M.hypot(o.follower.pos.x - at.x / S, o.follower.pos.y + at.y / S) < 45, $"{o.follower.pos.x:0},{o.follower.pos.y:0} pointer {at.x},{at.y}"); Shot(Path.Combine(dir, "live.png"));
         Send(0, 0, 0, 0x8); Send(0, 0, 0, 0x10); Thread.Sleep(600); Check("hears a right click", Saw(Act.rightPaw));
         for (int i = 0; i < 6; i++) { Send(0, 0, -120, 0x800); Thread.Sleep(60); } Thread.Sleep(300); Check("hears scrolling", Saw(Act.roll));
         o.ToggleYarn(); Thread.Sleep(500); Check("throws the yarn", o.HasYarn && o.failed == null); Shot(Path.Combine(dir, "yarn.png")); o.ToggleYarn(); Thread.Sleep(300); Check("puts the yarn away", !o.HasYarn);
