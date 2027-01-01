@@ -26,6 +26,7 @@ class Layer : NativeWindow, IDisposable
 sealed class Ears : NativeWindow, IDisposable
 {
     public int left, right, other, events; public double scroll;
+    public bool buttonChanged;
     readonly byte[] buf = new byte[128];
     public Ears()
     {
@@ -40,6 +41,7 @@ sealed class Ears : NativeWindow, IDisposable
             if (Native.GetRawInputData(m.LParam, 0x10000003, buf, ref n, head) > 0 && BitConverter.ToInt32(buf, 0) == 0)
             {
                 events++; int f = BitConverter.ToUInt16(buf, head + 4); short d = BitConverter.ToInt16(buf, head + 6);
+                buttonChanged |= (f & 0xF) != 0;    // left or right, down or up
                 if ((f & 1) != 0) left++; if ((f & 4) != 0) right++; if ((f & 0x10) != 0) other++;
                 if ((f & 0xC00) != 0) scroll += d / 120.0 * 6;
             }
@@ -81,6 +83,8 @@ sealed class Overlay
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
             float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
+            IntPtr foreground = IntPtr.Zero;
+            double checkUntil = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
             {
@@ -90,7 +94,8 @@ sealed class Overlay
                 if (Native.GetCursorPos(out var spot)) at = spot;       // refused on the permission screen: stay where we were
                 var ci = new Native.CURSORINFO { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.CURSORINFO)) }; bool known = Native.GetCursorInfo(ref ci);
 
-                if (slow > 0.2)     // things that only need checking a few times a second
+                bool raiseWindow = slow > 0.2;
+                if (raiseWindow)     // things that only need checking a few times a second
                 {
                     slow = 0; swapped = Native.GetSystemMetrics(23) != 0;
                     double s2 = Native.Scale(at); if (s2 != S) { follower.jump(new P2(follower.pos.x * S / s2, follower.pos.y * S / s2)); S = s2; }     // moved to a screen with another zoom level
@@ -100,8 +105,17 @@ sealed class Overlay
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
                     away = script == null && Native.SHQueryUserNotificationState(out int q) == 0 && q == 3;       // a full-screen game
                     var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
-                    if (!away) win.Raise();     // the taskbar comes forward whenever it is used
                 }
+                // Start can come forward on release or take focus a few frames later.
+                if (ears.buttonChanged) checkUntil = now + 0.2;
+                if (!away && now < checkUntil)
+                {
+                    var active = Native.GetForegroundWindow();
+                    raiseWindow |= ears.buttonChanged || active != foreground;
+                    foreground = active;
+                }
+                ears.buttonChanged = false;
+                if (!away && raiseWindow) win.Raise();
                 // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
                 // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
                 var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li); bool typed = li.time != lastInput && ears.events == 0; lastInput = li.time;
