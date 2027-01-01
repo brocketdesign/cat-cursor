@@ -114,6 +114,7 @@
     "cursor.opacity": "Opacity",
     "cursor.hideArrow": "Hide the normal arrow",
     "cursor.dot": "Show a dot where you click",
+    "cursor.typingOpacity": "Typing visibility",
     "cursor.typing": "Step aside while I type",
     "cursor.naps": "Nap when I'm away",
     "cursor.sounds": "Sound effects",

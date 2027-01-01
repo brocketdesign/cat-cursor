@@ -108,6 +108,7 @@
     "cursor.opacity": "Opacité",
     "cursor.hideArrow": "Masquer la flèche normale",
     "cursor.dot": "Montrer un point là où vous cliquez",
+    "cursor.typingOpacity": "Pendant la saisie",
     "cursor.typing": "S'écarter quand j'écris",
     "cursor.naps": "Faire la sieste en mon absence",
     "cursor.sounds": "Effets sonores",

@@ -108,6 +108,7 @@
     "cursor.opacity": "Opacidad",
     "cursor.hideArrow": "Ocultar la flecha normal",
     "cursor.dot": "Mostrar un punto donde haces clic",
+    "cursor.typingOpacity": "Al escribir",
     "cursor.typing": "Apartarse mientras escribo",
     "cursor.naps": "Dormir cuando no estoy",
     "cursor.sounds": "Efectos de sonido",

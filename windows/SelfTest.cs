@@ -33,6 +33,11 @@ static class SelfTest
         }); Check("body holds together", worst < 95, worst);
         f = Fresh(); for (int i = 0; i < 40; i++) { var m = At(900, 500); m.leftClicks = 1; f.step(0.5, m); } Check("survives a slow computer", f.anim.pose.head.Length < 95);
         f = Fresh(); Check("slow move walks", Go(1, f, (t, i) => At(500 + 90 * t, 500)).Contains(Act.walk));
+        var typingOpacitySettings = new Settings();
+        Check("typingOpacity default", typingOpacitySettings.typingOpacity == 0);
+        typingOpacitySettings.typingOpacity = .4;
+        var typingOpacityJson = new System.Web.Script.Serialization.JavaScriptSerializer();
+        Check("typingOpacity round trip", typingOpacityJson.Deserialize<Settings>(typingOpacityJson.Serialize(typingOpacitySettings)).typingOpacity == .4);
         MouseSample Still500(Action<int, Box> c, int i) { var b = new Box { m = At(500, 500) }; c(i, b); return b.m; }
         bool Does(double secs, Act a, Action<int, Box> c) { f = Fresh(); return Go(secs, f, (t, i) => Still500(c, i)).Contains(a); }
         Check("left click", Does(0.1, Act.leftPaw, (i, b) => b.m.leftClicks = i == 2 ? 1 : 0)); Check("right click", Does(0.1, Act.rightPaw, (i, b) => b.m.rightClicks = i == 2 ? 1 : 0)); Check("middle click", Does(0.1, Act.bothPaws, (i, b) => b.m.otherClicks = i == 2 ? 1 : 0));

@@ -108,6 +108,7 @@
     "cursor.opacity": "不透明度",
     "cursor.hideArrow": "隐藏系统鼠标箭头",
     "cursor.dot": "点击位置显示小圆点",
+    "cursor.typingOpacity": "打字时可见度",
     "cursor.typing": "打字时让到一边",
     "cursor.naps": "离开时打盹",
     "cursor.sounds": "音效",
