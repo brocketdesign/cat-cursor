@@ -26,6 +26,11 @@ static class SelfTest
         foreach (var (n, x, y) in new[] { ("right", 900.0, 500.0), ("left", 100, 500), ("up", 500, 900), ("down", 500, 100) }) { f = Fresh(); var r = Go(0.6, f, (t, i) => At(x, y)); Check("runs " + n, r.Contains(Act.run)); Check("catches up " + n, M.hypot(f.pos.x - x, f.pos.y - y) < 45, f.gap); }
         foreach (var (n, a) in new[] { ("right", 0f), ("left", M.PI), ("up", M.PI / 2), ("down", -M.PI / 2) }) foreach (var v in new[] { 60.0, 150, 400 })
             { f = Fresh(); Go(1, f, (t, i) => At(500 + Math.Cos(a) * v * t, 500 + Math.Sin(a) * v * t)); Check($"faces {n} when going {n} at {v}", M.abs(M.wrapAngle(f.anim.heading - a)) < 0.3f, f.anim.heading); }
+        var hideAfterSettings = new Settings();
+        Check("hideAfter default", hideAfterSettings.hideAfter == 0);
+        hideAfterSettings.hideAfter = 12;
+        var hideAfterJson = new System.Web.Script.Serialization.JavaScriptSerializer();
+        Check("hideAfter round trip", hideAfterJson.Deserialize<Settings>(hideAfterJson.Serialize(hideAfterSettings)).hideAfter == 12);
         f = Fresh(); float worst = 0; Go(20, f, (t, i) =>
         {
             var m = At(500 + 380 * Math.Sin(t * 3.1) * Math.Cos(t * 1.7), 500 + 300 * Math.Sin(t * 2.3)); m.leftClicks = i % 47 == 0 ? 1 : 0; m.scroll = i % 200 < 30 ? 6 : 0;

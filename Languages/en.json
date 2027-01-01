@@ -115,6 +115,7 @@
     "cursor.hideArrow": "Hide the normal arrow",
     "cursor.dot": "Show a dot where you click",
     "cursor.typing": "Step aside while I type",
+    "cursor.hideAfter": "Hide after (s)",
     "cursor.naps": "Nap when I'm away",
     "cursor.sounds": "Sound effects",
     "cursor.volume": "Volume",
