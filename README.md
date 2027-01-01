@@ -8,6 +8,8 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 
 **[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11, new and a little less tested
 
+**New: [turn your own pet into a cursor](https://brocketdesign.github.io/games/pet-cursor/)** · one photo of your cat, dog or hamster, in your browser
+
 [Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
 
 ## Install on a Mac
@@ -68,6 +70,14 @@ Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or 
 The settings come in two designs, red yarn and golden cat parts. Switch between them at the top of the window.
 
 ![The settings in both designs](docs/make-your-own.png)
+
+## Your own pet
+
+[![Your pet, as your cursor](https://brocketdesign.github.io/games/pet-cursor/share.png)](https://brocketdesign.github.io/games/pet-cursor/)
+
+The [pet maker](https://brocketdesign.github.io/games/pet-cursor/) turns a photo of your pet into a picture for Cat Cursor. Draw it with an AI app you already use, or on the page with your own [CometAPI](https://www.cometapi.com/?ref=eric-ai) account (affiliate link: if you add credit there, I earn a commission, which helps pay for this free app).
+
+Then open **Customize**, choose **Picture / emoji** and **Use my own picture**. It's a web page of its own, so Cat Cursor itself still never goes online.
 
 ## Build it yourself
 
