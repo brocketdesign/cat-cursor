@@ -11,13 +11,16 @@ struct Prim {               // one rounded bone, already projected to the screen
     var b: SIMD4<Float>
     var sh: SIMD4<Float>    // shadow end points on the ground
     var up: SIMD4<Float>    // "back of the cat" direction in view space, w = blend softness
-    var info: SIMD4<Float>  // part, t0, t1, which ear (1 or -1)
+    var info: SIMD4<Float>  // part, t0, t1, which ear (1 or -1), or 1 for the bell
+    var poly = SIMD4<Float>()   // drawn from an outline instead: first point, how many, and the same for its opening
 }
 struct Uniforms {
     var view = SIMD4<Float>()       // px per unit, height px, prim count, time
     var headC = SIMD4<Float>(), headF = SIMD4<Float>(), headL = SIMD4<Float>(), headU = SIMD4<Float>()
     var fur = SIMD4<Float>(), fur2 = SIMD4<Float>(), eye = SIMD4<Float>(), pupil = SIMD4<Float>(), outline = SIMD4<Float>()
     var line = SIMD4<Float>(), inner = SIMD4<Float>(), acc = SIMD4<Float>()
+    var paw = SIMD4<Float>(), chest = SIMD4<Float>(), bell = SIMD4<Float>()     // w = 0: not set, the usual colour
+    var bib0 = SIMD4<Float>(), bib1 = SIMD4<Float>(), bib2 = SIMD4<Float>()     // throat, chest, tummy: x, y, depth, radius
     var p1 = SIMD4<Float>()         // pattern, outline width, eye mode, eye open
     var p2 = SIMD4<Float>()         // mouth, spinner (-1 = none), nose, eye size
     var p3 = SIMD4<Float>()         // shadow alpha, pupil size, animal, unused
@@ -25,10 +28,21 @@ struct Uniforms {
 enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle }
 
 struct RigFrame {
-    var prims: [Prim] = []
+    var prims: [Prim] = [], points: [V2] = []
     var u = Uniforms()
     var head = V2(), earTop = V2(), paw = V2()
     var bones: [[V2]] = []
+}
+
+/// The outline around some points, anticlockwise.
+func hull(_ all: [V2]) -> [V2] {
+    let s = all.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
+    func half(_ l: [V2]) -> [V2] {
+        var h: [V2] = []
+        for p in l { while h.count > 1, simd_cross(h[h.count - 1] - h[h.count - 2], p - h[h.count - 1]).z <= 0 { h.removeLast() }; h.append(p) }
+        return Array(h.dropLast())
+    }
+    return half(s) + half(s.reversed())
 }
 
 func projectGround(_ x: Float, _ y: Float) -> V2 { V2(x, y * camS) }
@@ -97,11 +111,21 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(H(-2, side * 13, 12), 6, H(-3 - 6 * back, side * 20, 6), 7.5 * e, .ear, k: 3, up: F, t1: 0.5, side: side)
             add(H(-3 - 6 * back, side * 20, 6), 7.5 * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, .ear, k: 2, up: F, t0: 0.5, side: side)
         default:
-            // Two bones, wide in the middle, for a leaf shape instead of a spike.
-            let tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55)
-            let mid = H(-2.5 - 4 * back, side * (11 + 2 * back), 9 + tall * 0.5), tip = H(-4 - 11 * back, side * (13 + 6 * back), 9 + tall)
-            add(H(-2, side * 9, 7), 10.5, mid, 6.9, .ear, k: 6, up: F, t0: 0, t1: 0.5, side: side)
-            add(mid, 6.9, tip, 1.5 + pose.tuck * 3, .ear, k: 5, up: F, t0: 0.5, t1: 1, side: side)
+            // A hollow cone, wide at the skull. Its outline is the hull of a few rings, so its edges are crisp from every side.
+            let long = 21 * (0.25 + 0.75 * e) * (1 - 0.22 * back) * (1 - pose.tuck * 0.5), wide = 8.2 * (0.35 + 0.65 * e)
+            let root = V3(-1.5, 15.6 - 0.82 * wide, 12.5), tip = V3(-4 - 11 * back, 14.5 + 2.5 * e + 6 * back, 12.5 + long)      // the outer edge stays on the side of the skull
+            let across = simd_normalize(V3(-0.25, 0.82, -0.5)), open = simd_normalize(V3(0.92, 0.36, 0.1))
+            func at(_ t: Float, _ x: Float, _ z: Float) -> V2 {        // t: skull to tip, x: across, z: towards the opening
+                let w = 1 - pow(t, 1.3), q = root + (tip - root) * t + across * (x * wide * w) + open * (z * wide * 0.6 * w)
+                let v = proj(world(H(q.x, q.y * side, q.z))); return V2(v.x, v.y)
+            }
+            var rim: [V2] = [at(1, 0, 0)]
+            for t in [Float(0), 0.3, 0.55, 0.8] { for k in 0..<8 { let a = Float(k) / 8 * 2 * .pi; rim.append(at(t, cos(a), sin(a))) } }
+            let o = hull(rim), hole = [at(0, -0.6, 0.55), at(0, 0.6, 0.55), at(0.45, 0.62, 0.55), at(0.84, 0, 0.5), at(0.45, -0.62, 0.55)]
+            let turn = (0..<5).reduce(Float(0)) { n, k in let p = hole[k], q = hole[(k + 1) % 5]; return n + p.x * q.y - q.x * p.y } * side
+            add(H(root.x, root.y * side, root.z), wide, H(tip.x, tip.y * side, tip.z), 1.5, .ear, k: 2.5, up: F, side: side)
+            out.prims[out.prims.count - 1].poly = SIMD4(Float(out.points.count), Float(o.count), Float(out.points.count + o.count), turn > 0 ? 5 : 0)
+            out.points += o + hole
         }
     }
 
@@ -156,7 +180,7 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(prev, 2.6, q, 2.6, .acc, k: 0); prev = q
         }
         let c = n + fw * (r + 2.5) - f * 1
-        if s.accessory == .collar { add(c - f * 2.5, 4, c - f * 3, 4, .white, k: 0) }
+        if s.accessory == .collar { add(c - f * 2.5, 4, c - f * 3, 4, .white, k: 0, side: 1) }
         else {
             for y in [Float(1), -1] { add(c + V3(0, y * 1, 0), 1.6, c + V3(0, y * 8.5, 0) + f * 0.5, 5, .acc, k: 0) }
             add(c + fw * 2, 2.6, c + fw * 2, 2.5, .white, k: 0)
@@ -191,6 +215,10 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     out.u.headF = SIMD4(viewDir(F), 0); out.u.headL = SIMD4(viewDir(L), 0); out.u.headU = SIMD4(viewDir(U), 0)
     out.u.fur = furC; out.u.fur2 = NSColorCache.rgba(s.fur2); out.u.eye = NSColorCache.rgba(s.eye); out.u.pupil = NSColorCache.rgba(s.pupil)
     out.u.outline = NSColorCache.rgba(s.outline); out.u.inner = NSColorCache.rgba(s.inner); out.u.acc = NSColorCache.rgba(s.accessoryColor)
+    out.u.paw = s.paws.map(NSColorCache.rgba) ?? .zero; out.u.chest = s.chest.map(NSColorCache.rgba) ?? .zero; out.u.bell = s.bell.map(NSColorCache.rgba) ?? .zero
+    // The bib is a soft shape lying on the front of the neck, the chest and the tummy. Whatever it touches gets the chest's colour.
+    let up = simd_normalize(pose.head - pose.chest), front = simd_normalize(V3(up.z, 0, -up.x) + V3(0.001, 0, 0))
+    out.u.bib0 = SIMD4(proj(world(neckEnd + front * 13 * hs)), 9 * hs); out.u.bib1 = SIMD4(proj(world(pose.chest + front * cr)), cr * 0.86); out.u.bib2 = SIMD4(proj(world(pose.hip - dorsal * hr)), hr * 0.42)
     let l3 = V3(furC.x, furC.y, furC.z)
     out.u.line = SIMD4(lum < 0.25 ? l3 + (V3(repeating: 1) - l3) * 0.26 : l3 * 0.72, 1)
     out.u.p1 = SIMD4(Float(s.pattern.rawValue), 3.4 * s.outlineWidth, eyes.rawValue, pose.eyeOpen)
