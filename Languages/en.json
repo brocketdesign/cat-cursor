@@ -112,6 +112,7 @@
     "picture.bad": "That picture can't be opened. Try a PNG or JPEG.",
     "cursor.size": "Size",
     "cursor.opacity": "Opacity",
+    "cursor.distance": "Distance from pointer",
     "cursor.hideArrow": "Hide the normal arrow",
     "cursor.dot": "Show a dot where you click",
     "cursor.typing": "Step aside while I type",

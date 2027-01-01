@@ -15,6 +15,7 @@ final class Follower {
     let anim = Animator()
     var pos = CGPoint(x: 400, y: 400)
     var size: CGFloat = 1                 // points per rig unit
+    var reach: Float = 33                 // distance from paws to pointer in rig units
     var allowSleep = true
     var toy = Plaything.none              // what it plays with when nothing happens
     private(set) var shrink: CGFloat = 1
@@ -60,7 +61,6 @@ final class Follower {
         }
 
         // Where to look and stand: paws just behind the pointer.
-        let reach: Float = 33
         func paw(_ h: Float) -> CGPoint { let g = projectGround(cos(h) * reach, sin(h) * reach); return CGPoint(x: CGFloat(g.x) * k, y: CGFloat(g.y) * k - 1) }
         let to = CGPoint(x: m.p.x - pos.x, y: m.p.y - pos.y), dist = hypot(to.x, to.y)
         let tail = trail ?? m.p, pull = CGPoint(x: m.p.x - tail.x, y: m.p.y - tail.y), leash = hypot(pull.x, pull.y), reachLeash = 12 * k

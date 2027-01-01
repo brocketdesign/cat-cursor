@@ -106,6 +106,7 @@
     "picture.bad": "无法打开这张图片，请试试 PNG 或 JPEG 格式。",
     "cursor.size": "大小",
     "cursor.opacity": "不透明度",
+    "cursor.distance": "与指针距离",
     "cursor.hideArrow": "隐藏系统鼠标箭头",
     "cursor.dot": "点击位置显示小圆点",
     "cursor.typing": "打字时让到一边",

@@ -106,6 +106,7 @@
     "picture.bad": "Impossible d'ouvrir cette image. Essayez un PNG ou un JPEG.",
     "cursor.size": "Taille",
     "cursor.opacity": "Opacité",
+    "cursor.distance": "Distance du pointeur",
     "cursor.hideArrow": "Masquer la flèche normale",
     "cursor.dot": "Montrer un point là où vous cliquez",
     "cursor.typing": "S'écarter quand j'écris",
