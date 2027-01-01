@@ -119,12 +119,12 @@ sealed class Follower
         else if (scrollIdle < 0.32 && (Math.Abs(m.scroll) > 0 || act == Act.roll)) { if (act != Act.roll) cue = Act.roll; anim.play(Act.roll); }
         else if (moving)
         {
-            if (act == Act.sleep && anim.t > 3 && dist < 90 * k) anim.play(Act.wake);
+            if (act == Act.sleep && anim.nap > 3 && dist < 90 * k) anim.play(Act.wake);
             else anim.play(unit > (act == Act.run ? 190 : 260) ? Act.run : Act.walk);
         }
         else if (m.busy) anim.play(Act.loading);
-        else if (act == Act.sleep && idle < 0.1) anim.play(Act.wake);
-        else if (idle > (toy == Plaything.none ? 40 : 80) && allowSleep) anim.play(Act.sleep);
+        else if (act == Act.sleep && idle < 0.1) anim.play(anim.nap < 0 ? Act.idle : Act.wake);
+        else if (idle > (toy == Plaything.none ? 40 : 80) && allowSleep && !anim.aloft) anim.play(Act.sleep);
         else if (toy != Plaything.none && calm > playFrom)
         {
             anim.toys = toy;

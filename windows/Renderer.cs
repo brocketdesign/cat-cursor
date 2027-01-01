@@ -21,7 +21,15 @@ sealed class Surface : IDisposable
         old = Native.SelectObject(dc, dib); bmp = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, bits);
     }
     public unsafe void Clear() { var p = (uint*)bits; for (int i = 0; i < w * h; i++) p[i] = 0; }
-    public void Dispose() { bmp.Dispose(); Native.SelectObject(dc, old); Native.DeleteObject(dib); Native.DeleteDC(dc); }
+    /// A second picture of the same size, for what goes behind this one.
+    public Surface Back => back ?? (back = new Surface(w, h)); Surface back;
+    /// Puts `Back` behind what is already here. Both hold colours that are multiplied by their alpha.
+    public unsafe void PutBack()
+    {
+        byte* p = (byte*)bits, q = (byte*)Back.bits;
+        for (int i = 0; i < w * h; i++, p += 4, q += 4) { int k = 255 - p[3]; if (k > 0 && q[3] > 0) for (int c = 0; c < 4; c++) p[c] += (byte)((q[c] * k + 127) / 255); }
+    }
+    public void Dispose() { back?.Dispose(); bmp.Dispose(); Native.SelectObject(dc, old); Native.DeleteObject(dib); Native.DeleteDC(dc); }
 }
 
 /// Draws the cat with Direct3D 11, which every Windows 10 and 11 has. Without a graphics card it falls back to the processor.

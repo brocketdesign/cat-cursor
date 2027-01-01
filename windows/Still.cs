@@ -17,13 +17,22 @@ static class Still
         var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time);
         if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
         if (!pic && !bones && !Effects.Active(a)) return;
-        using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic); }
+        using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); if (!Effects.Behind(a)) Effects.Draw(g, a, f, s, bones && !pic); }
+        if (Effects.Behind(a)) Around(to, a, f, s, scale, ox, oy, bones && !pic);
+    }
+    /// The running wheel: most of it behind the character, its near rim in front.
+    static void Around(Surface to, Animator a, RigFrame f, Style s, float scale, float ox, float oy, bool bones)
+    {
+        to.Back.Clear();
+        using (var g = Graphics.FromImage(to.Back.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); Effects.Draw(g, a, f, s); }
+        to.PutBack();
+        using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); Effects.InFront(g, a, f, s); if (bones) Effects.Bones(g, f); }
     }
 
     public static Bitmap Image(Style s, Act act = Act.idle, float t = 0, float heading = -2.3f, float scale = 2, RectangleF? crop = null, float shadow = 1, bool bones = false, Func<Pose, Pose> tweak = null)
     {
         var r = crop ?? Whole; int w = Math.Max(1, (int)(r.Width * scale)), h = Math.Max(1, (int)(r.Height * scale));
-        var a = new Animator { heading = heading }; if (act == Act.walk) a.gait = 1.6f; else if (act == Act.run) a.gait = 2.6f;
+        var a = new Animator { heading = heading, kin = s.Kin }; if (act == Act.walk) a.gait = 1.6f; else if (act == Act.run) a.gait = 2.6f;
         a.play(act); a.seek(t);
         using (var to = new Surface(w, h))
         {
@@ -36,18 +45,22 @@ static class Still
             {
                 var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow);
                 Renderer.Shared.Draw(f, to, scale, r.X, r.Y);
-                using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, h, scale, r.X, r.Y); Effects.Draw(g, a, f, s, bones); }
+                if (Effects.Behind(a)) Around(to, a, f, s, scale, r.X, r.Y, bones);
+                else using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, h, scale, r.X, r.Y); Effects.Draw(g, a, f, s, bones); }
             }
             return new Bitmap(to.bmp);      // a copy that owns its memory
         }
     }
+
+    /// How much lower than a cat's a hamster's head is.
+    static float Low(Style s) => s.animal == Animal.hamster ? 25 : 0;
 
     /// Just the head, for the taskbar corner icon.
     public static Bitmap Head(Style s, int px)
     {
         float side = s.animal == Animal.bunny ? 106 : 78;
         if (s.animal == Animal.picture) { var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; Sticker.Use(s, img => g.DrawImage(img, 0, 0, px, px)); } return b; }
-        return Image(s, Act.sit, 0, -1.75f, px / side + 0.0001f, new RectangleF(120 - side / 2, 92, side, side), 0, false, p => { p.headPitch = 0.3f; p.headRoll = 0.1f; p.eyeOpen = 1; p.earBack = 0; return p; });
+        return Image(s, Act.sit, 0, -1.75f, px / side + 0.0001f, new RectangleF(120 - side / 2, 92 - Low(s), side, side), 0, false, p => { p.headPitch = 0.3f; p.headRoll = 0.1f; p.eyeOpen = 1; p.earBack = 0; return p; });
     }
 
     /// The head in a round badge. Its middle is the picture's middle, so text beside it lines up.
@@ -58,7 +71,7 @@ static class Still
         {
             g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half; g.FillEllipse(gold, 0, 0, px, px);
             if (s.animal == Animal.picture) { Sticker.Use(s, img => g.DrawImage(img, px * 0.12f, px * 0.12f, px * 0.76f, px * 0.76f)); return b; }
-            float side = s.animal == Animal.bunny ? 124 : 96, y = s.animal == Animal.bunny ? 78 : 74;
+            float side = s.animal == Animal.bunny ? 124 : 96, y = s.animal == Animal.bunny ? 78 : 74 - Low(s);
             using (var i = Image(s, Act.sit, 0, -1.75f, px / side + 0.0001f, new RectangleF(120 - side / 2, y, side, side), 0, false, p => { p.headPitch = 0.3f; p.headRoll = 0.1f; p.eyeOpen = 1; p.earBack = 0; p.tailSide = 0; p.tailUp = 0; return p; }))
             using (var q = new TextureBrush(i)) g.FillEllipse(q, 0, 0, px, px);
         }
@@ -76,7 +89,7 @@ static class Still
             using (var q = new LinearGradientBrush(new PointF(0, 0), new PointF(0, px), Style.Rgb(Model.Red ? "DE5F76" : "F3CB57"), Style.Rgb(Model.Red ? "A92C46" : "DDA526"))) g.FillPath(q, path);
             if (s.animal == Animal.picture) { Sticker.Use(s, img => g.DrawImage(img, px * 0.13f, px * 0.13f, px * 0.74f, px * 0.74f)); return b; }
             float side = s.animal == Animal.bunny ? 132 : 95;
-            using (var i = Image(s, Act.sit, 0, -1.85f, px / side + 0.0001f, new RectangleF(120 - side / 2, 80, side, side), 0, false, p => { p.headRoll = 0.1f; p.headPitch = 0.3f; p.tailSide = 0; p.tailUp = 0; p.eyeOpen = 1; p.earBack = 0; return p; }))
+            using (var i = Image(s, Act.sit, 0, -1.85f, px / side + 0.0001f, new RectangleF(120 - side / 2, 80 - Low(s), side, side), 0, false, p => { p.headRoll = 0.1f; p.headPitch = 0.3f; p.tailSide = 0; p.tailUp = 0; p.eyeOpen = 1; p.earBack = 0; return p; }))
             using (var q = new TextureBrush(i)) g.FillPath(q, path);
         }
         return b;
@@ -102,7 +115,7 @@ static class Still
         var acts = new (Act a, float[] t)[] { (Act.idle, new[] { 0, 0.6f, 1.2f, 1.7f }), (Act.walk, new[] { 0, 0.15f, 0.3f, 0.45f }), (Act.run, new[] { 0, 0.1f, 0.2f, 0.3f }), (Act.sit, new[] { 0, 0.8f, 1.6f, 2.4f }), (Act.loading, new[] { 0, 0.4f, 0.9f, 1.3f }), (Act.sleep, new[] { 0.6f, 1.5f, 2.4f, 3.3f }),
             (Act.leftPaw, new[] { 0.03f, 0.12f, 0.2f, 0.4f }), (Act.rightPaw, new[] { 0.03f, 0.12f, 0.2f, 0.4f }), (Act.bothPaws, new[] { 0.03f, 0.12f, 0.2f, 0.4f }), (Act.fall, new[] { 0.2f, 0.5f, 1.4f, 2.4f }), (Act.purr, new[] { 0.2f, 0.7f, 1.0f, 1.5f }), (Act.stretch, new[] { 0.1f, 0.3f, 0.6f, 1.0f }),
             (Act.meow, new[] { 0.08f, 0.3f, 0.6f, 1.0f }), (Act.roll, new[] { 0, 0.3f, 0.7f, 1.0f }), (Act.drag, new[] { 0, 0.2f, 0.4f, 0.6f }), (Act.wake, new[] { 0.05f, 0.3f, 0.5f, 0.8f }) };
-        const int cw = 200, chh = 184; var B = Style.Builtins;
+        const int cw = 200, chh = 184; var B = Array.FindAll(Style.Builtins, x => x.Kin == null);      // the rodents have a sheet of their own
         using (var sheet = new Bitmap(cw * 8, chh * 13, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(sheet))
         {
             g.Clear(Style.Rgb("E8E8E8")); g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half;
@@ -113,6 +126,34 @@ static class Still
             for (int k = 0; k < B.Length; k++) Put(Image(B[k], k < 8 ? Act.idle : Act.sit, scale: 1), k % 8, 10 + k / 8);
             for (int k = 0; k < 4; k++) Put(Image(B[k + 6], Act.walk, 0.2f, -0.6f, 1), 4 + k, 11);
             for (int k = 0; k < 8; k++) Put(Image(B[k + 2], new[] { Act.sit, Act.sleep, Act.meow, Act.run }[k % 4], k % 4 == 2 ? 0.3f : 1.5f, scale: 1, bones: k == 7), k, 12);
+            sheet.Save(path, ImageFormat.Png);
+        }
+    }
+    /// Test sheet: what only a rodent does, a row for each of the six. The last row is a trip over the top of the wheel.
+    public static void Rodents(string path)
+    {
+        var acts = new (Act a, float t)[] { (Act.idle, 0.6f), (Act.walk, 0.2f), (Act.run, 0.1f), (Act.sit, 0.5f), (Act.sit, 2), (Act.loading, 0.4f), (Act.sleep, 0.8f), (Act.sleep, 5), (Act.stretch, 1.4f), (Act.wake, 0.3f), (Act.meow, 0.4f), (Act.leftPaw, 0.12f), (Act.fall, 1.4f), (Act.roll, 0.3f), (Act.play, 4), (Act.play, 6.4f) };
+        const int cw = 200, chh = 184; var all = Array.FindAll(Style.Builtins, x => x.Kin != null); int every = Animator.flipEvery;
+        using (var sheet = new Bitmap(cw * 20, chh * (all.Length + 1), PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(sheet))
+        {
+            g.Clear(Style.Rgb("E8E8E8"));
+            void Put(Style s, Act act, float t, int plays, int col, int row)
+            {
+                var a = new Animator { heading = -2.3f, kin = s.Kin, gait = act == Act.walk ? 1.6f : act == Act.run ? 2.6f : 1.3f }; for (int i = 0; i < plays; i++) a.play(act, true); a.seek(t);
+                using (var to = new Surface(cw, chh)) { Live(to, a, s, cw / 240f); g.DrawImage(to.bmp, col * cw, row * chh); }
+            }
+            try
+            {
+                Animator.flipEvery = int.MaxValue;
+                for (int n = 0; n < all.Length; n++)
+                {
+                    for (int k = 0; k < acts.Length; k++) Put(all[n], acts[k].a, acts[k].t, 1, k, n);
+                    for (int k = 0; k < 4; k++) Put(all[n], Act.play, new[] { 1.1f, 3, 5, 8 }[k], 2, acts.Length + k, n);      // the second time it is the walnut
+                }
+                Animator.flipEvery = 1;
+                for (int k = 0; k < 20; k++) Put(all[k < 10 ? 0 : 5], Act.play, 5.4f + k % 10 * 0.5f, 1, k, all.Length);
+            }
+            finally { Animator.flipEvery = every; }
             sheet.Save(path, ImageFormat.Png);
         }
     }

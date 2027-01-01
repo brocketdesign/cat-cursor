@@ -3,7 +3,7 @@ import AppKit
 /// Hand-drawn extras around the character: speech bubble, Zzz, hearts, stars, tap marks.
 enum Effects {
     static func active(_ a: Animator) -> Bool {
-        if a.toyShow > 0.02 { return true }
+        if a.toyShow > 0.02 || a.bedShow > 0.02 { return true }
         switch a.act {
         case .leftPaw, .rightPaw, .bothPaws, .sleep, .meow, .purr, .fall: return true
         default: return false
@@ -15,6 +15,7 @@ enum Effects {
         let accent = NSColor(hex: s.accent), white = NSColor(hex: "FAFAF7")
         c.setLineCap(.round); c.setLineJoin(.round)
         if a.toyShow > 0.02 { Plaything.draw(c, a) }
+        if a.bedShow > 0.02 { bed(c, a) }
         switch a.act {
         case .leftPaw, .rightPaw, .bothPaws:
             let k = (t - 0.09) / 0.3
@@ -26,7 +27,8 @@ enum Effects {
                 let u = CGPoint(x: cos(g), y: sin(g) * 0.75)
                 line(c, [CGPoint(x: p.x + u.x * r0, y: p.y + u.y * r0), CGPoint(x: p.x + u.x * r1, y: p.y + u.y * r1)], NSColor(white: 0.1, alpha: 1 - k), 1.7, halo: white.withAlphaComponent(0.8 * (1 - k)))
             }
-        case .sleep where t > 1.2:
+        case .sleep where a.nap > 1.2:
+            let t = CGFloat(a.nap)
             for i in 0..<3 {
                 let k = ((t - 1.2) / 2.7 + CGFloat(i) / 3).truncatingRemainder(dividingBy: 1)
                 guard t - 1.2 > CGFloat(i) * 0.9 * 0 else { continue }
@@ -61,12 +63,7 @@ enum Effects {
                 q.move(to: CGPoint(x: x, y: 82)); q.addQuadCurve(to: CGPoint(x: x, y: 104), control: CGPoint(x: x + side * 5, y: 93))
                 c.addPath(q); c.setStrokeColor(NSColor(white: 0.45, alpha: i == 0 ? 0.75 : 0.35).cgColor); c.setLineWidth(1.6); c.strokePath()
             } }
-        case .fall where t > 0.8:
-            let fade = min(1, (t - 0.8) * 5) * min(1, max(0, (2.6 - t) * 4))
-            for i in 0..<5 {
-                let g = CGFloat(i) / 5 * 2 * .pi + t * 4
-                star(c, CGPoint(x: head.x + cos(g) * 23, y: head.y + 27 + sin(g) * 7), 4.2 + sin(g) * -1, accent.withAlphaComponent(fade), white.withAlphaComponent(fade))
-            }
+        case .fall where t > 0.8: stars(c, a, f, s, min(1, (t - 0.8) * 5) * min(1, max(0, (2.6 - t) * 4)))
         default: break
         }
         if bones {
@@ -79,6 +76,34 @@ enum Effects {
         }
     }
 
+    private static func stars(_ c: CGContext, _ a: Animator, _ f: RigFrame, _ s: Style, _ fade: CGFloat) {
+        for i in 0..<5 {
+            let g = CGFloat(i) / 5 * 2 * .pi + CGFloat(a.t) * 4
+            star(c, CGPoint(x: CGFloat(f.head.x) + cos(g) * 23, y: CGFloat(f.head.y) + 27 + sin(g) * 7), 4.2 + sin(g) * -1, NSColor(hex: s.accent).withAlphaComponent(fade), NSColor(hex: "FAFAF7").withAlphaComponent(fade))
+        }
+    }
+    /// What passes in front of a runner in its wheel: the near rim, and stars after a trip over the top.
+    static func inFront(_ c: CGContext, _ a: Animator, _ f: RigFrame, _ s: Style) {
+        Plaything.drawWheel(c, a, near: true); c.setLineCap(.round); c.setLineJoin(.round)
+        if a.act == .play, a.eyes == .dizzy { let t = CGFloat(a.t); stars(c, a, f, s, min(1, (t - 7.7) * 5) * min(1, max(0, (9.4 - t) * 4))) }
+    }
+    /// A rodent's bed: wood shavings that fly up from its hands while it digs and land in a ring in front of it. It sleeps in the middle.
+    private static func bed(_ c: CGContext, _ a: Animator) {
+        let t = a.bedTime, h = a.heading + a.spin, show = CGFloat(a.bedShow), wide = 38 + 10 * CGFloat(a.kin?.length ?? 0)
+        func on(_ v: V3) -> CGPoint { CGPoint(x: 120 + CGFloat(v.x * cos(h) - v.y * sin(h)), y: 58 + CGFloat((v.x * sin(h) + v.y * cos(h)) * 0.42 + v.z * 0.9075)) }
+        func any(_ i: Int, _ k: Int) -> Float { frac(sin(Float(i) * 12.99 + Float(k) * 78.23) * 437.58) }
+        var l: [(y: CGFloat, path: CGPath, colour: Int)] = []
+        for i in 0..<54 {
+            let q = (t - (i % 2 == 0 ? 0.4 : 1.7) - any(i, 1) * 0.75) / 0.42; guard q > 0 else { continue }
+            let g = CGFloat(Float.pi * (1.02 + 0.96 * (Float(i) + any(i, 2)) / 54)), up = CGFloat(any(i, 3)), k = CGFloat(min(1, q)), from = on(V3(24, i % 4 < 2 ? 5 : -5, 4))
+            let to = CGPoint(x: 119 + cos(g) * wide * (0.94 + 0.12 * up), y: 55 + sin(g) * 19 + up * 7)
+            let p = CGPoint(x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k + 26 * 4 * k * (1 - k) * (0.6 + 0.5 * up)), turn = CGFloat(any(i, 4)) * 2 * .pi + (1 - k) * 7, bend = CGFloat(any(i, 6)) * 1.1 + 0.1, size = (3 + 2.4 * CGFloat(any(i, 5))) * show * min(1, k * 4)
+            let m = CGMutablePath(); m.move(to: CGPoint(x: -size, y: -size * 0.3)); m.addQuadCurve(to: CGPoint(x: size, y: -size * 0.3), control: CGPoint(x: size * 0.3, y: size * bend))
+            var at = CGAffineTransform(translationX: p.x, y: p.y).rotated(by: turn); l.append((p.y, m.copy(using: &at)!, i % 3))
+        }
+        c.saveGState(); defer { c.restoreGState() }; c.setAlpha(min(1, show * 1.5))
+        for s in l.sorted(by: { $0.y > $1.y }) { c.addPath(s.path); c.setStrokeColor(NSColor(hex: "FAFAF7").cgColor); c.setLineWidth(4.6); c.strokePath(); c.addPath(s.path); c.setStrokeColor(NSColor(hex: ["EBCF9B", "DDB676", "CF9F5B"][s.colour]).cgColor); c.setLineWidth(2.7); c.strokePath() }
+    }
     private static func line(_ c: CGContext, _ p: [CGPoint], _ col: NSColor, _ w: CGFloat, halo: NSColor?) {
         if let halo { c.addLines(between: p); c.setLineWidth(w + 2.4); c.setStrokeColor(halo.cgColor); c.strokePath() }
         c.addLines(between: p); c.setLineWidth(w); c.setStrokeColor(col.cgColor); c.strokePath()

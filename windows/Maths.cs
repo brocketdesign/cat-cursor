@@ -36,6 +36,7 @@ static class M
     public static float min(float a, float b) => Math.Min(a, b);
     public static float clamp(float x, float a, float b) => Math.Max(a, Math.Min(b, x));
     public static float clamp01(float x) => clamp(x, 0, 1);
+    public static float mix(float a, float b, float t) => a + (b - a) * t;
     public static float smooth(float x) { float t = clamp01(x); return t * t * (3 - 2 * t); }
     public static float frac(float x) => x - (float)Math.Floor(x);
     public static float wrapAngle(float a) { float x = a % (2 * PI); if (x > PI) x -= 2 * PI; if (x < -PI) x += 2 * PI; return x; }

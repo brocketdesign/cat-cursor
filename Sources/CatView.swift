@@ -8,8 +8,8 @@ private final class FXLayer: CALayer {
 
 /// Draws one live character. Used by the cursor overlay and by the big preview.
 final class CatView: NSView {
-    private let metal = CAMetalLayer(), sticker = CALayer(), stickerShadow = CAShapeLayer(), fx = FXLayer()
-    private var fxShown = false
+    private let metal = CAMetalLayer(), sticker = CALayer(), stickerShadow = CAShapeLayer(), fx = FXLayer(), near = FXLayer()      // near: the rim of the running wheel that passes in front
+    private var fxShown = false, nearShown = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -18,7 +18,7 @@ final class CatView: NSView {
         metal.maximumDrawableCount = 3; metal.allowsNextDrawableTimeout = true
         metal.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         stickerShadow.fillColor = NSColor(white: 0, alpha: 0.13).cgColor
-        for l in [metal, stickerShadow, sticker, fx] as [CALayer] { l.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "transform": NSNull(), "hidden": NSNull(), "path": NSNull()]; layer!.addSublayer(l) }
+        for l in [metal, stickerShadow, sticker, fx, near] as [CALayer] { l.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "transform": NSNull(), "hidden": NSNull(), "path": NSNull()]; layer!.addSublayer(l) }
     }
     required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -27,7 +27,7 @@ final class CatView: NSView {
         let k = window?.backingScaleFactor ?? 2, size = CGSize(width: bounds.width * k, height: bounds.height * k)
         guard metal.frame != bounds || metal.drawableSize != size else { return }
         metal.frame = bounds; metal.contentsScale = k; metal.drawableSize = size
-        fx.frame = bounds; fx.contentsScale = k
+        fx.frame = bounds; fx.contentsScale = k; near.frame = bounds; near.contentsScale = k; near.zPosition = 2
     }
 
     func render(_ a: Animator, _ s: Style, bones: Bool = false) {
@@ -38,10 +38,12 @@ final class CatView: NSView {
         let pic = s.animal == .picture
         metal.isHidden = pic; sticker.isHidden = !pic; stickerShadow.isHidden = !pic
         if pic { drawSticker(a, s) } else { Renderer.shared.draw(f, in: metal) }
+        let wheel = a.toy == .wheel && a.toyShow > 0.02
+        if wheel || nearShown { near.paint = wheel ? { Effects.inFront($0, a, f, s) } : nil; near.setNeedsDisplay(); near.displayIfNeeded(); nearShown = wheel }
         let want = Effects.active(a) || (bones && !pic)
         if want { fx.paint = { Effects.draw($0, a, f, s, bones: bones && !pic) }; fx.setNeedsDisplay(); fx.displayIfNeeded() }
         else if fxShown { fx.paint = nil; fx.setNeedsDisplay(); fx.displayIfNeeded() }
-        fx.zPosition = a.act == .play && sin(a.heading) > 0.1 ? -1 : 1      // a toy on the far side goes behind the cat
+        fx.zPosition = (a.act == .play && sin(a.heading) > 0.1) || wheel ? -1 : 1      // a toy on the far side goes behind the cat
         fxShown = want
     }
 

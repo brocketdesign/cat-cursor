@@ -68,6 +68,25 @@ enum SelfTest {
             check("\(toy.rawValue) moves smoothly", jump < 5 && body < 95, "\(jump) \(body)")
             _ = run(0.1, f) { _, _ in at(560, 500) }; check("drops the \(toy.rawValue) when the mouse moves", f.anim.act != .play); _ = run(0.4, f) { _, _ in at(560, 500) }; check("and it is gone", f.anim.toyShow < 0.02)
         }
+        f = left(.fish); f.anim.kin = Rodent(); _ = run(18, f) { _, _ in at(500, 500) }; check("a rodent runs in its wheel", f.anim.act == .play && f.anim.toy == .wheel)
+        do { let a = Animator(); a.kin = Rodent(); var seen: [Plaything] = [], body: Float = 0, full: Float = 0
+            for _ in 0..<4 { a.play(.play, restart: true); seen.append(a.toy); if a.toy == .walnut { for _ in 0..<1500 { a.step(1 / 60); body = max(body, simd_length(a.pose.head), simd_length(a.pose.fl), simd_length(a.pose.hl)); full = max(full, min(a.pose.cheekL, a.pose.cheekR)) } } }
+            let r = Animator(); r.kin = Rodent(length: 1, snout: 1, tail: 1); r.play(.play); r.play(.play, restart: true); var bulge: Float = 0, far: Float = 0; for _ in 0..<1500 { r.step(1 / 60); bulge = max(bulge, r.pose.cheekL, r.pose.cheekR); far = max(far, simd_length(r.pose.head), simd_length(r.pose.fl)) }
+            check("a rat eats its walnut and keeps nothing", r.toy == .walnut && bulge < 0.01 && far < 95 && Plaything.walnut(9.3, pouches: false).size < 0.5 && Plaything.walnut(10, pouches: false).u == nil, "\(bulge) \(far)")
+            check("wheel and walnut take turns", seen == [.wheel, .walnut, .wheel, .walnut]); check("walnuts end up in both cheeks", full > 0.9 && full < 1.4 && body < 95, "\(full) \(body)")
+            a.play(.idle); for _ in 0..<40 { a.step(1 / 60) }; check("cheeks empty when it stops", abs(a.pose.cheekL) + abs(a.pose.cheekR) < 0.1) }
+        f.anim.kin = nil; _ = run(0.1, f) { _, _ in at(500, 500) }; check("a cat gets its own toy back", f.anim.toy == .fish)
+        do { let every = Animator.flipEvery; defer { Animator.flipEvery = every }; Animator.flipEvery = 1
+            let a = Animator(); a.kin = Rodent(length: 1, snout: 1, tail: 1); a.play(.play); var top = false, jump: Float = 0, was = a.pose.rollY, turn: Float = 0, body: Float = 0, dizzy = false
+            for _ in 0..<720 { a.step(1 / 60); let d = wrapAngle(a.pose.rollY - was); was = a.pose.rollY; jump = max(jump, abs(d)); turn += d; top = top || cos(a.pose.rollY) < -0.9; dizzy = dizzy || a.eyes == .dizzy; body = max(body, simd_length(a.pose.head)) }
+            check("the wheel takes it over the top once", top && dizzy && abs(turn - 2 * .pi) < 0.4 && jump < 0.2 && body < 95, "\(turn) \(jump) \(body)")
+            var spokes: Float = 0, at = Plaything.wheel(0, flip: true).turn; for i in 1..<2400 { let x = Plaything.wheel(Float(i) / 120, flip: true).turn; spokes = max(spokes, abs(wrapAngle(x - at))); at = x }; check("the wheel never jumps", spokes < 0.1, "\(spokes)")
+            Animator.flipEvery = 10; var n = 0; for _ in 0..<2000 { a.play(.play, restart: true); if a.flips { n += 1 } }; check("over the top is rare", n > 50 && n < 160, "\(n)") }
+        f = left(.none); f.anim.kin = Rodent(); s = run(41.5, f) { _, _ in at(500, 500) }; check("a rodent makes its bed first", f.anim.act == .sleep && f.anim.nap < 0 && f.anim.eyes == .open && f.anim.bedShow > 0.9)
+        _ = run(4, f) { _, _ in at(500, 500) }; check("then it sleeps in it", f.anim.nap > 0.8 && f.anim.eyes == .closed); check("a rodent wakes", run(0.3, f) { _, _ in at(530, 500) }.contains(.wake)); _ = run(1, f) { _, _ in at(530, 500) }; check("the bed is gone", f.anim.bedShow < 0.02)
+        do { var jump: Float = 0, body: Float = 0, was = Plaything.wheel(0).turn; for i in 1..<3600 { let x = Plaything.wheel(Float(i) / 120).turn; jump = max(jump, abs(x - was)); was = x }
+            let a = Animator(); a.kin = Rodent(length: 1, snout: 1, tail: 1); a.play(.play); for _ in 0..<1500 { a.step(1 / 60); body = max(body, simd_length(a.pose.head), simd_length(a.pose.fl), simd_length(a.pose.hl)) }
+            check("wheel moves smoothly", jump < 0.1 && body < 95, "\(jump) \(body)") }
         f = left(.none); check("no toy, no play", !run(39, f) { _, _ in at(500, 500) }.contains(.play)); f = left(.any); _ = run(18, f) { _, _ in at(500, 500) }; check("surprise picks a real toy", Plaything.real.contains(f.anim.toy) && f.anim.act == .play)
         func cues(_ secs: Double, _ g: (Double, Int) -> MouseSample) -> [Act] { let f = fresh(); var l: [Act] = []; for i in 0..<Int(secs * 60) { f.step(1 / 60, g(Double(i) / 60, i)); if let c = f.cue { l.append(c) } }; return l }
         check("one sound per click", cues(1) { _, i in var m = at(500, 500); m.leftClicks = i == 2 ? 1 : 0; return m } == [.leftPaw])
@@ -91,7 +110,7 @@ enum SelfTest {
             let ids = Lang.all.filter { $0.file == nil }.map(\.id); check("ships five languages", Set(ids).isSuperset(of: ["en", "zh-Hans", "fr", "ja", "es"]), "\(ids)")
             for l in Lang.all where l.file == nil && l.id != "en" { let gone = en.texts.keys.filter { Language.base($0) == $0 && l.texts[$0] == nil }; check("\(l.name) is complete", gone.isEmpty, gone.joined(separator: " ")) }
             var missing: [String] = []; func need(_ k: String) { if en.texts[k] == nil { missing.append(k) } }
-            Act.allCases.forEach { need("move.\($0.rawValue)") }; Plaything.allCases.forEach { need("toy.\($0.rawValue)") }; Animal.allCases.forEach { need("animal.\($0.rawValue)") }; Pattern.allCases.forEach { need("pattern.\($0)") }; Accessory.allCases.forEach { need("wear.\($0.rawValue)") }; Power.allCases.forEach { need("power.\($0.rawValue)") }; Style.builtins.forEach { need("style.\($0.id)") }
+            Act.allCases.forEach { need("move.\($0.rawValue)") }; (Plaything.choices(rodent: false) + Plaything.choices(rodent: true)).forEach { need("toy.\($0.rawValue)") }; Animal.allCases.forEach { need("animal.\($0.rawValue)") }; Pattern.allCases.forEach { need("pattern.\($0)") }; Accessory.allCases.forEach { need("wear.\($0.rawValue)") }; Power.allCases.forEach { need("power.\($0.rawValue)") }; Style.builtins.forEach { need("style.\($0.id)") }
             check("every move and style has a text", missing.isEmpty, missing.joined(separator: " "))
             Lang.use("en"); check("English stays as it was", Style.builtins.allSatisfy { $0.title == $0.name && $0.says == $0.word } && Animal.cat.label == "Cat" && L("menu.off") == "Turn Off" && L("cursor.login") == "Open when I log in")
             func finds(_ w: [String]) -> String? { Lang.match(w)?.id }
@@ -190,7 +209,7 @@ enum SelfTest {
             } }
             m.selected = "frog"; shot(Studio(model: m, tab: 2), "\(l.id)-emoji", CGSize(width: 940, height: 730))
             for (k, id) in [(Look.yarn, "marmalade"), (.parts, "midnight")] { m.look = k; m.selected = id; shot(LanguagePicker(model: m) {}, "\(l.id)-picker-\(k.rawValue)"); shot(CatMenu(model: m, yarnOut: false, throwYarn: {}, customize: {}, quit: {}), "\(l.id)-menu-\(k.rawValue)") }
-            for s in [Style.builtins[0], Style.builtins[12], Style.builtins[17]] { if let i = Still.image(s, act: .meow, t: 0.5, scale: 2) { Still.png(i, "\(dir)/\(l.id)-says-\(s.id).png") } }
+            for s in Style.builtins.filter({ ["midnight", "syrian", "voltpaw", "novahound"].contains($0.id) }) { if let i = Still.image(s, act: .meow, t: 0.5, scale: 2) { Still.png(i, "\(dir)/\(l.id)-says-\(s.id).png") } }
         }
         (m.language, m.selected, m.look) = was
     }

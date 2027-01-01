@@ -2,14 +2,14 @@ import AppKit
 import simd
 
 enum Animal: String, Codable, CaseIterable, Identifiable {
-    case cat, fox, bunny, bear, dog, picture
+    case cat, fox, bunny, bear, dog, hamster, picture      // the shader knows them by their place in this row
     var id: String { rawValue }
     var label: String { L("animal.\(rawValue)") }
     var word: String {
         switch self {
         case .cat: return "MEOW!"
         case .fox: return "YIP!"
-        case .bunny: return "SQUEAK!"
+        case .bunny, .hamster: return "SQUEAK!"
         case .bear: return "ROAR!"
         case .dog: return "WOOF!"
         case .picture: return "HEY!"
@@ -18,7 +18,10 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
 }
 
 enum Pattern: Int, Codable, CaseIterable, Identifiable {
-    case solid, tabby, tuxedo, patches, points, spots, suit, hood
+    // Styles are saved with these numbers, so they never change. The order is the one people see.
+    case solid = 0, tabby, tuxedo, patches, points, spots, belly = 8, stripe = 9, mantle = 10, piebald = 11, brows = 12, suit = 6, hood = 7
+    static func made(for a: Animal) -> [Pattern] { allCases.filter { a == .hamster || ($0 != .piebald && $0 != .brows) } }      // these two are drawn on a rodent's body only
+    var isSuit: Bool { self == .suit || self == .hood }
     var id: Int { rawValue }
     var label: String { L("pattern.\(self)") }
 }
@@ -27,6 +30,13 @@ enum Accessory: String, Codable, CaseIterable, Identifiable {
     case none, collar, bow, santa, cape
     var id: String { rawValue }
     var label: String { L("wear.\(rawValue)") }
+}
+
+/// What tells one pet rodent from another, all from 0 to 1. All zero is a hamster; long, pointed and with a tail is a rat.
+struct Rodent: Codable, Equatable {
+    var length: Float = 0, snout: Float = 0, tail: Float = 0
+    /// Hamsters carry food in their cheeks. Rats and mice, the ones with a long tail, can't.
+    var pouches: Bool { tail < 0.2 }
 }
 
 /// Everything that makes one character look different from another. Colours are "RRGGBB".
@@ -57,6 +67,13 @@ struct Style: Codable, Identifiable, Equatable {
     var emoji = "🐸"
     var imageFile: String? = nil
     var hero: Power? = nil          // optional, so styles saved before heroes existed still open
+    var pinkPaws: Bool? = nil       // hamsters only; nil = as in nature: bare pink feet under a pale belly, furry ones with a hint of pink on dwarf hamsters
+    var rodent: Rodent? = nil
+    var build: Rodent { get { rodent ?? Rodent() } set { rodent = newValue } }
+    mutating func fitPattern() { if !Pattern.made(for: animal).contains(pattern) { pattern = pattern == .piebald ? .patches : .belly } }
+    var kin: Rodent? { animal == .hamster ? build : nil }      // for the Animator: who moves like a rodent
+    var bareTail: Bool { fluff < 1.3 && (barePaws || build.tail > 0.02) }
+    var barePaws: Bool { get { pinkPaws ?? (pattern == .belly || pattern == .mantle || pattern == .piebald) } set { pinkPaws = newValue } }
     var power: Power { get { hero ?? .none } set { hero = newValue == .none ? nil : newValue } }
 
     static let builtins: [Style] = [
@@ -70,6 +87,13 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "bunny", name: "Bunny", animal: .bunny, pattern: .solid, fur: "FFF9F3", fur2: "F3DCD3", eye: "3A2B2B", pupil: "241919", pupilSize: 0.9, outline: "D9C6BF", inner: "F6B8BE", nose: true, accent: "F08CA0", word: "SQUEAK!"),
         Style(id: "bear", name: "Bear", animal: .bear, pattern: .solid, fur: "8A5A3A", fur2: "D9B48C", eye: "20130C", pupil: "160C07", pupilSize: 0.9, eyeSize: 0.8, inner: "D9B48C", nose: true, chub: 1.18, word: "ROAR!"),
         Style(id: "puppy", name: "Puppy", animal: .dog, pattern: .patches, fur: "FFF4E2", fur2: "A86A3D", eye: "2A1B12", pupil: "1B110B", pupilSize: 0.9, outline: "CDB79C", inner: "A86A3D", nose: true, accessory: .collar, accessoryColor: "3E8EDE", word: "WOOF!"),
+        // Hamsters: `inner` also colours bare paws and the stub of a tail.
+        Style(id: "syrian", name: "Syrian", animal: .hamster, pattern: .belly, fur: "E39A4B", fur2: "FFF8EC", eye: "1C120D", pupil: "120B08", pupilSize: 0.9, outline: "D8C3A5", inner: "F2A9A0", nose: true, accent: "F08CA0", word: "SQUEAK!"),
+        Style(id: "djungarian", name: "Djungarian", animal: .hamster, pattern: .stripe, fur: "A39A92", fur2: "3F3835", eye: "17110F", pupil: "0E0A09", pupilSize: 0.9, inner: "EDB3AC", nose: true, accent: "F08CA0", chub: 1.06, word: "SQUEAK!"),
+        Style(id: "pudding", name: "Pudding", animal: .hamster, pattern: .solid, fur: "FBD98B", fur2: "FFF6E0", eye: "2A1410", pupil: "1A0C0A", pupilSize: 0.9, outline: "D9BE8C", inner: "F6B0A6", nose: true, accent: "F08CA0", chub: 1.12, word: "SQUEAK!"),
+        Style(id: "roborovski", name: "Roborovski", animal: .hamster, pattern: .brows, fur: "D2A878", fur2: "FFFDF8", eye: "17110F", pupil: "0E0A09", pupilSize: 0.9, outline: "D3BFA4", inner: "EDB9AE", nose: true, accent: "F08CA0", chub: 0.94, ears: 1.12, word: "SQUEAK!"),
+        Style(id: "piebald", name: "Piebald Syrian", animal: .hamster, pattern: .piebald, fur: "3B3436", fur2: "FFFCF6", eye: "17110F", pupil: "0E0A09", pupilSize: 0.9, outline: "D5CCC4", inner: "EFB0A8", nose: true, accent: "F08CA0", chub: 1.04, word: "SQUEAK!"),
+        Style(id: "fancyrat", name: "Fancy Rat", animal: .hamster, pattern: .mantle, fur: "55505A", fur2: "FDFAF5", eye: "17110F", pupil: "0E0A09", pupilSize: 0.9, eyeSize: 0.85, inner: "EFB0A8", nose: true, accent: "F08CA0", head: 0.9, ears: 1.1, word: "SQUEAK!", rodent: Rodent(length: 0.85, snout: 0.75, tail: 0.85)),
         Style(id: "santa", name: "Santa Paws", fur: "050505", accessory: .santa),
         Style(id: "frog", name: "Emoji", animal: .picture, word: "RIBBIT!", emoji: "🐸"),
         // Heroes: fur2 is the suit, accessoryColor the cape and boots, accent the power.
@@ -91,9 +115,10 @@ struct Style: Codable, Identifiable, Equatable {
         var s = Style()
         s.id = UUID().uuidString
         s.name = L("surprise.names").split { ",，、".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.randomElement() ?? "Biscuit"
-        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog].randomElement()!
+        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .hamster].randomElement()!
         s.word = s.animal.word
-        s.pattern = Pattern.allCases.filter { $0.rawValue < 6 }.randomElement()!
+        if s.animal == .hamster { s.rodent = Rodent(length: .random(in: 0...1), snout: .random(in: 0...1), tail: Bool.random() ? 0 : .random(in: 0.3...1)) }
+        s.pattern = Pattern.made(for: s.animal).filter { !$0.isSuit }.randomElement()!
         let h = CGFloat.random(in: 0...1), dark = Bool.random()
         s.fur = hex(h, .random(in: 0.15...0.7), dark ? .random(in: 0.1...0.35) : .random(in: 0.75...1))
         s.fur2 = hex(h + .random(in: -0.08...0.08), .random(in: 0.2...0.7), dark ? .random(in: 0.6...1) : .random(in: 0.3...0.6))

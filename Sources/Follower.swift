@@ -120,12 +120,12 @@ final class Follower {
         else if act.duration != nil, !anim.finished, !(moving && (act == .stretch || act == .wake) && dist > 70 * k) { }
         else if scrollIdle < 0.32, abs(m.scroll) > 0 || act == .roll { if act != .roll { cue = .roll }; anim.play(.roll) }
         else if moving {
-            if act == .sleep, anim.t > 3, dist < 90 * k { anim.play(.wake) }
+            if act == .sleep, anim.nap > 3, dist < 90 * k { anim.play(.wake) }
             else { anim.play(unit > (act == .run ? 190 : 260) ? .run : .walk) }
         }
         else if m.busy { anim.play(.loading) }
-        else if act == .sleep, idle < 0.1 { anim.play(.wake) }
-        else if idle > (toy == .none ? 40 : 80), allowSleep { anim.play(.sleep) }
+        else if act == .sleep, idle < 0.1 { anim.play(anim.nap < 0 ? .idle : .wake) }
+        else if idle > (toy == .none ? 40 : 80), allowSleep, !anim.aloft { anim.play(.sleep) }
         else if toy != .none, calm > playFrom {
             anim.toys = toy
             if calm < playFrom + playFor { anim.play(.play) } else { playFrom = calm + .random(in: 8...14); playFor = .random(in: 14...20); anim.play(.sit) }
