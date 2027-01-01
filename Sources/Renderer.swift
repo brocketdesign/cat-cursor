@@ -6,7 +6,7 @@ private let shaderSource = """
 #include <metal_stdlib>
 using namespace metal;
 struct Prim { float4 a, b, sh, up, info; };
-struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3; };
+struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, paw, chest, bell, bib0, bib1, bib2, p1, p2, p3; };
 struct V { float4 pos [[position]]; };
 vertex V vs(uint i [[vertex_id]]) { float2 p = float2((i << 1) & 2, i & 2); V o; o.pos = float4(p * 2 - 1, 0, 1); return o; }
 
@@ -24,6 +24,9 @@ static float cone(float2 p, float2 a, float2 b, float ra, float rb) {
 static float smin(float a, float b, float k) { if (k < .01) return min(a, b); float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * .25; }
 static float cover(float d, float aa) { return clamp(.5 - d / aa, 0.0, 1.0); }
 static float hash(float2 p) { return fract(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
+
+// The same in space, near enough: the radius simply changes along the way.
+static float cone3(float3 p, float4 a, float4 b) { float3 ba = b.xyz - a.xyz; float t = clamp(dot(p - a.xyz, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0); return length(p - a.xyz - ba * t) - mix(a.w, b.w, t); }
 
 static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float s = u.view.x, aa = 1.3 / s;
@@ -61,6 +64,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float f = dot(hv, vF), l = dot(hv, vL), uu = dot(hv, vU);
     bool isHead = part == 2 || part == 12;
 
+    float3 at3 = float3(p, best < -9e3 ? mix(w.a.z, w.b.z, wt) : best);         // the point on the coat, in space
     float3 col = u.fur.rgb; float m = 0;
     if (part <= 9 || part == 12) {
         if (pat == 1) {
@@ -110,19 +114,28 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             if (part == 2 && pat == 6 && hh > 0 && f <= 0) m = 1 - smoothstep(.08, .12, abs(uu - .03));       // the mask's band goes round
             if (part == 8 && pat == 7) m = 1;
         }
+        if (u.chest.w > 0 && pat == 2 && part <= 1) m = 0;                      // the bib takes the place of a tuxedo's shirt
+        bool leg = part == 4 || part == 6; if (u.paw.w > 0 && pat == 2 && leg) m = 0;   // own paws take the place of its socks, and of a hero's boots
         col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        if (u.chest.w > 0 && part <= 6 && part != 2) {                         // the bib, over the legs too where they cross it
+            col = mix(col, u.chest.rgb, cover(smin(cone3(at3, u.bib0, u.bib1), cone3(at3, u.bib1, u.bib2), 6), aa * 1.5));
+        }
         if (pat >= 6) {                                                        // boots and belt in the cape's colour
-            float ac = part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
+            float ac = part == 7 ? 1.0 : leg && u.paw.w == 0 ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
             col = mix(col, u.acc.rgb, ac);
         }
         if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;                       // fox socks
+        if (u.paw.w > 0 && part >= 3 && part <= 7) {                           // paws: a rounded edge just above each foot
+            float d = 1e3; for (int i = 0; i < n; i++) if (int(pr[i].info.x) == 7) d = min(d, cone3(at3, float4(pr[i].a), float4(pr[i].b)));
+            col = mix(col, u.paw.rgb, part == 7 ? 1.0 : cover(d - .35, aa * 1.5));
+        }
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
             col = mix(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
         }
     } else if (part == 10) col = u.acc.rgb * mix(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
-    else if (part == 11) col = float3(.985, .98, .96) * mix(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
+    else if (part == 11) col = (w.info.w > 0 && u.bell.w > 0 ? u.bell.rgb : float3(.985, .98, .96)) * mix(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * mix(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 
     // Gently darker towards the ground, which gives light coats some volume
@@ -228,7 +241,7 @@ final class Renderer {
                 prims[i].a.x -= offset.x; prims[i].a.y -= offset.y; prims[i].b.x -= offset.x; prims[i].b.y -= offset.y
                 prims[i].sh -= SIMD4(offset.x, offset.y, offset.x, offset.y)
             }
-            u.headC.x -= offset.x; u.headC.y -= offset.y
+            let o = SIMD4(offset.x, offset.y, 0, 0); u.headC -= o; u.bib0 -= o; u.bib1 -= o; u.bib2 -= o
         }
         e.setRenderPipelineState(pipe)
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)

@@ -212,6 +212,10 @@ struct StyleEditor: View {
     @State private var wait: DispatchWorkItem?       // the pictures on the tiles follow a moment later, so dragging stays smooth
     private func bind<T>(_ k: WritableKeyPath<Style, T>) -> Binding<T> { Binding(get: { model.current[keyPath: k] }, set: { v in model.edit { $0[keyPath: k] = v } }) }
     private func color(_ t: String, _ k: WritableKeyPath<Style, String>) -> some View { Swatches(label: t, look: model.look, hex: bind(k)) }
+    /// A colour that is the usual one, often from the pattern, until you choose.
+    private func ownColor(_ t: String, _ k: WritableKeyPath<Style, String?>, _ now: KeyPath<Style, String>) -> some View {
+        Swatches(label: t, look: model.look, hex: Binding(get: { model.current[keyPath: now] }, set: { v in model.edit { $0[keyPath: k] = v } }), reset: model.current[keyPath: k] == nil ? nil : { model.edit { $0[keyPath: k] = nil } })
+    }
     private func slider(_ t: String, _ p: Bit, _ k: WritableKeyPath<Style, Float>, _ r: ClosedRange<Double>) -> some View {
         PlaySlider(label: t, part: p, look: model.look, style: model.current, range: r, value: Binding(get: { Double(model.current[keyPath: k]) }, set: { v in model.edit { $0[keyPath: k] = Float(v) } }))
     }
@@ -241,6 +245,7 @@ struct StyleEditor: View {
                     tiles(L("edit.pattern"), Pattern.allCases, s.pattern, \.label, { $0.pattern = $1 }) { $0.pattern = $1 }
                     color(L("edit.mainColour"), \.fur)
                     if s.pattern != .solid || s.animal == .bear { color(L("edit.secondColour"), \.fur2) }
+                    ownColor(L("edit.paws"), \.paws, \.pawColor); ownColor(L("edit.chest"), \.chest, \.chestColor)
                     color(L("edit.insideEars"), \.inner)
                 }
             case 1:
@@ -253,6 +258,7 @@ struct StyleEditor: View {
             case 3:
                 tiles(L("edit.wearing"), Accessory.allCases, s.accessory, \.label, { $0.accessory = $1 }) { $0.accessory = $1 }
                 if s.accessory != .none || s.pattern.rawValue >= 6 { color(L("edit.itsColour"), \.accessoryColor) }
+                if s.accessory == .collar { ownColor(L("edit.bell"), \.bell, \.bellColor) }
                 Tiles(label: L("edit.power"), look: model.look, tint: .hex(s.accent), items: Power.allCases.map { p in .init(id: "\(p)", label: p.label, symbol: Self.powers[p], on: p == s.power, pick: { model.edit { $0.power = p } }) })
                 if s.power != .none { color(L("edit.powerColour"), \.accent) }
             default:
