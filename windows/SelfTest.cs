@@ -88,6 +88,16 @@ static class SelfTest
         b1.Speak(nl.id); Check("somebody's own language works", Lang.L("tab.style") == "Stijl" && Lang.L("tab.cursor") == "Cursor" && Finds("nl-BE") == nl.id, nl.id); Check("its file stays in its folder", Path.GetFullPath(Path.GetDirectoryName(nl.file)) == Path.GetFullPath(Lang.Folder)); Check("adding it again replaces it", Lang.All.Count == had);
         b1.Save(); Lang.Use("en"); var again = new Model(); Check("the language is remembered", again.set.language == nl.id && Lang.Now.id == nl.id); Lang.Remove(nl); again.Speak(""); Check("a language can be removed", Lang.All.Count == had - 1 && Lang.Now.file == null); again.Speak("en"); again.Save();
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin);
+        // Polite hover-avoidance: hops a moderate distance to a non-repeating corner after ~1.2s hover.
+        f = Fresh(); f.politeAvoid = true; f.workL = 0; f.workR = 1920; f.workB = -1080; f.workT = 0;
+        var pa = Go(2.6, f, (t, i) => At(500, -500));
+        double asideDist = M.hypot(f.pos.x - 500, f.pos.y + 500);
+        var spot1 = f.pos;
+        Check("polite avoid hops a short distance", f.Avoiding && asideDist > 30 && asideDist < 85 && (pa.Contains(Act.walk) || pa.Contains(Act.run)), $"{asideDist:0}px {f.anim.act}");
+        Go(0.8, f, (t, i) => At(512 + 250 * t, -500));
+        Check("polite avoid returns when mouse moves away", !f.Avoiding && M.hypot(f.pos.x - 712, f.pos.y + 500) < 55, $"{f.Avoiding} {M.hypot(f.pos.x - 712, f.pos.y + 500):0}px");
+        Go(2.6, f, (t, i) => At(500, -500));
+        Check("polite avoid picks a different corner next time", f.Avoiding && M.hypot(f.pos.x - spot1.x, f.pos.y - spot1.y) > 40, $"{M.hypot(f.pos.x - spot1.x, f.pos.y - spot1.y):0}px apart");
         File.WriteAllText(path, log.ToString()); return ok;
     }
     sealed class Box { public MouseSample m; }
