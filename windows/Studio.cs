@@ -373,6 +373,8 @@ sealed class Studio : Window
         var c = model.set; PlaySlider vol = null; PlaySwitch dot = null;
         PlaySlider Level(string t, string bit, double lo, double hi, Func<double> get, Action<double> put) => Slide(t, bit, lo, hi, s => get(), v => { put(v); model.SaveSoon(); });
         void Line() => side.Children.Add(new Border { Height = 1, Background = Toy.B("000000", 0.1), Margin = new Thickness(0, 4, 0, 12) });
+        var followSpeed = Level(L("cursor.followSpeed"), "size", .5, 3, () => c.followSpeed, v => c.followSpeed = Math.Round(v, 2));
+        followSpeed.ValueChanged += (o, e) => followSpeed.ToolTip = Math.Round(c.followSpeed * 100) + "%";
         Level(L("cursor.size"), "size", 36, 150, () => c.size, v => c.size = v); Level(L("cursor.opacity"), "opacity", 0.3, 1, () => c.opacity, v => c.opacity = v); Line(); ToyTiles(); Line();
         Check(L("cursor.hideArrow"), () => c.hidePointer, v => { c.hidePointer = v; dot.IsEnabled = v; model.SaveSoon(); });
         dot = Check(L("cursor.dot"), () => c.showDot, v => { c.showDot = v; model.SaveSoon(); }); dot.IsEnabled = c.hidePointer;

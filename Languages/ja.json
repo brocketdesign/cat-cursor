@@ -104,6 +104,7 @@
     "picture.pick": "画像を選んでください。背景が透明なPNGがおすすめです。",
     "picture.files": "画像",
     "picture.bad": "この画像は開けません。PNGかJPEGを試してください。",
+    "cursor.followSpeed": "追従速度",
     "cursor.size": "大きさ",
     "cursor.opacity": "不透明度",
     "cursor.hideArrow": "通常の矢印を隠す",

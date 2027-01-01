@@ -115,6 +115,7 @@ sealed class Overlay
                 if (typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;
                 ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
 
+                follower.followSpeed = model.set.followSpeed;
                 double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
                 var was = follower.pos; follower.step(dt, m);
                 if (script == null && follower.cue is Act cue) model.Sound(cue);

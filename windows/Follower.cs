@@ -21,6 +21,7 @@ sealed class Follower
 {
     public readonly Animator anim = new Animator();
     public P2 pos = new P2(400, 400);
+    public double followSpeed = 1;
     public double size = 1;             // points per rig unit
     public bool allowSleep = true;
     public Plaything toy = Plaything.none;      // what it plays with when nothing happens
@@ -87,7 +88,7 @@ sealed class Follower
         double pullIn = locked ? Math.Max(0, 1 - 90 / Math.Max(err, 1)) : 1;
         if (pullIn > 0)
         {
-            double f = (1 - Math.Exp(-(m.left ? 22.0 : 11.0) * dt)) * pullIn;
+            double f = (1 - Math.Exp(-(m.left ? 22.0 : 11.0) * followSpeed * dt)) * pullIn;
             pos.x += ex * f; pos.y += ey * f; speed = err * f / dt;
         }
         double unit = speed / k;        // rig units per second

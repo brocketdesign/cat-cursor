@@ -104,6 +104,7 @@
     "picture.pick": "选择图片（带透明背景的 PNG 效果最好）。",
     "picture.files": "图片",
     "picture.bad": "无法打开这张图片，请试试 PNG 或 JPEG 格式。",
+    "cursor.followSpeed": "跟随速度",
     "cursor.size": "大小",
     "cursor.opacity": "不透明度",
     "cursor.hideArrow": "隐藏系统鼠标箭头",

@@ -20,6 +20,11 @@ static class SelfTest
 
     public static bool Logic(string path)
     {
+        var followSpeedSettings = new Settings();
+        Check("followSpeed default", followSpeedSettings.followSpeed == 1);
+        followSpeedSettings.followSpeed = 2;
+        var followSpeedJson = new System.Web.Script.Serialization.JavaScriptSerializer();
+        Check("followSpeed round trip", followSpeedJson.Deserialize<Settings>(followSpeedJson.Serialize(followSpeedSettings)).followSpeed == 2);
         var f = Fresh(); Check("settles to idle", f.anim.act == Act.idle, f.anim.act);
         var paw = Rig.ProjectGround(M.cos(f.anim.heading) * 33, M.sin(f.anim.heading) * 33);
         Check("paws rest on the pointer", M.hypot(f.pos.x + paw.x * 0.72 - 500, f.pos.y + paw.y * 0.72 - 501) < 2);

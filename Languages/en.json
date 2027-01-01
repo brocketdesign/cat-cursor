@@ -110,6 +110,7 @@
     "picture.pick": "Pick a picture. A PNG with a transparent background looks best.",
     "picture.files": "Pictures",
     "picture.bad": "That picture can't be opened. Try a PNG or JPEG.",
+    "cursor.followSpeed": "Follow speed",
     "cursor.size": "Size",
     "cursor.opacity": "Opacity",
     "cursor.hideArrow": "Hide the normal arrow",

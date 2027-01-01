@@ -104,6 +104,7 @@
     "picture.pick": "Elige una imagen. Un PNG con fondo transparente queda mejor.",
     "picture.files": "Imágenes",
     "picture.bad": "No se puede abrir esa imagen. Prueba con un PNG o un JPEG.",
+    "cursor.followSpeed": "Velocidad",
     "cursor.size": "Tamaño",
     "cursor.opacity": "Opacidad",
     "cursor.hideArrow": "Ocultar la flecha normal",

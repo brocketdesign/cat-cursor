@@ -104,6 +104,7 @@
     "picture.pick": "Choisissez une image. Un PNG à fond transparent rend le mieux.",
     "picture.files": "Images",
     "picture.bad": "Impossible d'ouvrir cette image. Essayez un PNG ou un JPEG.",
+    "cursor.followSpeed": "Vitesse de suivi",
     "cursor.size": "Taille",
     "cursor.opacity": "Opacité",
     "cursor.hideArrow": "Masquer la flèche normale",
