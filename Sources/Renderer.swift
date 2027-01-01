@@ -1,12 +1,13 @@
 import AppKit
 import Metal
+import simd
 import QuartzCore
 
 private let shaderSource = """
 #include <metal_stdlib>
 using namespace metal;
 struct Prim { float4 a, b, sh, up, info; };
-struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3; };
+struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3, grid; };
 struct V { float4 pos [[position]]; };
 vertex V vs(uint i [[vertex_id]]) { float2 p = float2((i << 1) & 2, i & 2); V o; o.pos = float4(p * 2 - 1, 0, 1); return o; }
 
@@ -25,13 +26,21 @@ static float smin(float a, float b, float k) { if (k < .01) return min(a, b); fl
 static float cover(float d, float aa) { return clamp(.5 - d / aa, 0.0, 1.0); }
 static float hash(float2 p) { return fract(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
 
-static float4 shade(float2 at, constant U &u, constant Prim *pr) {
+// The two 32-bit words contain at most 64 rig primitives, in draw order.
+static uint take(thread uint2 &bits) {
+    if (bits.x != 0) { uint i = ctz(bits.x); bits.x &= bits.x - 1; return i; }
+    uint i = ctz(bits.y); bits.y &= bits.y - 1; return 32 + i;
+}
+static float4 shade(float2 at, constant U &u, constant Prim *pr, uint4 mask) {
     float s = u.view.x, aa = 1.3 / s;
     float2 p = float2(at.x, u.view.y - at.y) / s;
-    int n = int(u.view.z);
+
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
     float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
-    for (int i = 0; i < n; i++) {
+    // Evaluate each candidate once, keeping body and shadow math together.
+    uint2 parts = mask.xy | mask.zw;
+    while (any(parts != 0)) {
+        uint i = take(parts);
         constant Prim &q = pr[i];
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
         D = smin(D, d, q.up.w);
@@ -51,6 +60,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
         S = smin(S, ds, 6); if (part == 7) contact = min(contact, ds);
     }
+
     if (best < -9e3) { win = near; wt = nt; }
     constant Prim &w = pr[win];
     int part = int(w.info.x), pat = int(u.p1.x);
@@ -191,10 +201,13 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     return c;
 }
 // Coat markings have hard edges, so pixels where the colour changes are drawn from four samples.
-fragment float4 fs(V in [[stage_in]], constant U &u [[buffer(0)]], constant Prim *pr [[buffer(1)]]) {
-    float4 c = shade(in.pos.xy, u, pr); float3 e = fwidth(c.rgb);
+fragment float4 fs(V in [[stage_in]], constant U &u [[buffer(0)]], constant Prim *pr [[buffer(1)]], constant uint4 *tiles [[buffer(2)]]) {
+    uint2 cell = uint2(in.pos.xy / u.grid.x);
+    uint4 mask = tiles[cell.x] & tiles[cell.y + uint(u.grid.y)];
+    if (!any(mask != 0)) return float4(0);
+    float4 c = shade(in.pos.xy, u, pr, mask); float3 e = fwidth(c.rgb);
     if (max(e.x, max(e.y, e.z)) < .06) return c;
-    return (shade(in.pos.xy + float2(-.125, -.375), u, pr) + shade(in.pos.xy + float2(.375, -.125), u, pr) + shade(in.pos.xy + float2(-.375, .125), u, pr) + shade(in.pos.xy + float2(.125, .375), u, pr)) * .25;
+    return (shade(in.pos.xy + float2(-.125, -.375), u, pr, mask) + shade(in.pos.xy + float2(.375, -.125), u, pr, mask) + shade(in.pos.xy + float2(-.375, .125), u, pr, mask) + shade(in.pos.xy + float2(.125, .375), u, pr, mask)) * .25;
 }
 """
 
@@ -216,10 +229,11 @@ final class Renderer {
         } catch { fatalError("Shader: \(error)") }
     }
 
-    private func encode(_ f: RigFrame, to tex: MTLTexture, scale: Float, offset: V2 = V2()) -> MTLCommandBuffer? {
+    fileprivate func encode(_ f: RigFrame, to tex: MTLTexture, scale: Float, offset: V2 = V2()) -> MTLCommandBuffer? {
         guard let cb = queue.makeCommandBuffer() else { return nil }
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store
+        rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         guard let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return nil }
         var u = f.u, prims = f.prims
         u.view.x = scale; u.view.y = Float(tex.height)
@@ -230,19 +244,68 @@ final class Renderer {
             }
             u.headC.x -= offset.x; u.headC.y -= offset.y
         }
+        // 1D row and column membership masks intersect in the shader. A
+        // difference array builds both tables in O(primitives + rows + columns).
+        // Two words each for body and shadow, under 4 KiB even for large previews.
+        precondition(prims.count <= 64)
+        let tile = max(8, (max(tex.width, tex.height) + 119) / 120)
+        let cols = (tex.width + tile - 1) / tile, rows = (tex.height + tile - 1) / tile
+        u.grid = SIMD4(Float(tile), Float(cols + 1), 0, 0)
+        var masks = [SIMD4<UInt32>](repeating: .zero, count: cols + rows + 2)
+        let invTile = 1 / Float(tile)
+        func mark(_ area: SIMD4<Float>, _ word: Int, _ bit: UInt32) {
+            let bounds = area * scale + 2 // includes all subpixel positions
+            let l = min(cols, max(0, Int(-bounds.x * invTile)))
+            let r = max(0, min(cols, Int(bounds.z * invTile) + 1))
+            let t = min(rows, max(0, Int((u.view.y - bounds.w) * invTile)))
+            let b = max(0, min(rows, Int((u.view.y + bounds.y) * invTile) + 1))
+            guard l < r && t < b else { return }
+            masks[l][word] ^= bit; masks[r][word] ^= bit
+            masks[cols + 1 + t][word] ^= bit; masks[cols + 1 + b][word] ^= bit
+        }
+        var body = SIMD4<Float>(repeating: -.infinity), shadow = body
+        let blend = prims.reduce(Float(0)) { max($0, $1.up.w) }
+        let fringe = u.p1.y + max(3.5, 1.3 / scale)
+        for (i, q) in prims.enumerated() {
+            let a = SIMD4(-q.a.x, -q.a.y, q.a.x, q.a.y) + q.a.w
+            let b = SIMD4(-q.b.x, -q.b.y, q.b.x, q.b.y) + q.b.w
+            let hull = simd_max(a, b)
+            body = simd_max(body, hull)
+            let r = SIMD4<Float>(0.85, 0.85/2.1, 0.85, 0.85/2.1)
+            let sa = SIMD4(-q.sh.x, -q.sh.y, q.sh.x, q.sh.y) + r * q.a.w
+            let sb = SIMD4(-q.sh.z, -q.sh.w, q.sh.z, q.sh.w) + r * q.b.w
+            let ground = simd_max(sa, sb)
+            shadow = simd_max(shadow, ground)
+            // Include neighbouring smooth-union contributions beyond the halo.
+            let bit = UInt32(1) << (i % 32)
+            mark(hull + (2 * blend + fringe), i / 32, bit)
+            if u.p3.x > 0 { mark(ground + SIMD4<Float>(30, 15, 30, 15), 2 + i / 32, bit) }
+        }
+        for i in 1..<masks.count { masks[i] ^= masks[i - 1] }
+        masks.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 2) }
+        body += blend + fringe
+        // The shadow uses blend radius 6, a 9-unit falloff, and 2.1x vertical compression.
+        shadow += SIMD4<Float>(15, 8, 15, 8)
+        if u.p3.x == 0 { shadow = SIMD4(repeating: -.infinity) }
+        let bounds = simd_max(body, shadow) * scale + 2
+        let x = max(0, Int(floor(-bounds.x))), y = max(0, tex.height - Int(ceil(bounds.w)))
+        let right = min(tex.width, Int(ceil(bounds.z))), bottom = min(tex.height, tex.height - Int(floor(-bounds.y)))
+        guard right > x, bottom > y else { e.endEncoding(); return cb }
+        e.setScissorRect(MTLScissorRect(x: x, y: y, width: right - x, height: bottom - y))
         e.setRenderPipelineState(pipe)
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
-        let buf = device.makeBuffer(bytes: prims, length: MemoryLayout<Prim>.stride * prims.count, options: .storageModeShared)
-        e.setFragmentBuffer(buf, offset: 0, index: 1)
+        let length = MemoryLayout<Prim>.stride * prims.count
+        if length < 4096 {
+            prims.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: length, index: 1) }
+        } else {
+            guard let buf = device.makeBuffer(bytes: prims, length: length, options: .storageModeShared) else {
+                e.endEncoding(); return nil
+            }
+            e.setFragmentBuffer(buf, offset: 0, index: 1)
+        }
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
         return cb
-    }
-
-    func draw(_ f: RigFrame, in layer: CAMetalLayer) {
-        guard layer.drawableSize.width > 1, let dr = layer.nextDrawable(),
-              let cb = encode(f, to: dr.texture, scale: Float(layer.drawableSize.width) / canvasW) else { return }
-        cb.present(dr); cb.commit()
     }
 
     /// Still picture. `crop` is in canvas units (origin bottom left).
@@ -259,5 +322,34 @@ final class Renderer {
         guard let p = CGDataProvider(data: Data(data) as CFData) else { return nil }
         return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: p, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+}
+
+/// One outstanding job per view. nextDrawable can block behind WindowServer;
+/// never wait on it from the same thread that positions the pointer.
+final class LiveFrames {
+    private let queue = DispatchQueue(label: "local.catcursor.frames", qos: .userInitiated)
+    private let available = DispatchSemaphore(value: 1)
+
+    func draw(_ frame: RigFrame, in layer: CAMetalLayer) {
+        submit(layer) { tex in
+            Renderer.shared.encode(frame, to: tex, scale: Float(tex.width) / canvasW)
+        }
+    }
+
+    func submit(_ layer: CAMetalLayer, encode: @escaping (MTLTexture) -> MTLCommandBuffer?) {
+        let size = layer.drawableSize
+        guard size.width > 1, available.wait(timeout: .now()) == .success else { return }
+        queue.async { [available] in
+            autoreleasepool {
+                guard let dr = layer.nextDrawable(),
+                      abs(CGFloat(dr.texture.width) - size.width) < 1,
+                      abs(CGFloat(dr.texture.height) - size.height) < 1,
+                      let cb = encode(dr.texture)
+                else { available.signal(); return }
+                cb.addCompletedHandler { _ in available.signal() }
+                cb.present(dr); cb.commit()
+            }
+        }
     }
 }

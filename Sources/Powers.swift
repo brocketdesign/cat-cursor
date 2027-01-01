@@ -1,3 +1,4 @@
+import simd
 import AppKit
 import Metal
 import QuartzCore
@@ -219,7 +220,6 @@ final class SparkRenderer {
         }
         e.endEncoding(); return cb
     }
-    func draw(_ s: [Spark], _ view: CGRect, in layer: CAMetalLayer) { guard layer.drawableSize.width > 1, let dr = layer.nextDrawable(), let cb = encode(s, view, to: dr.texture) else { return }; cb.present(dr); cb.commit() }
     func image(_ s: [Spark], _ view: CGRect, scale: CGFloat) -> CGImage? {
         let d = Renderer.shared.device, w = Int(view.width * scale), h = Int(view.height * scale), td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         td.usage = [.renderTarget, .shaderRead]; td.storageMode = d.hasUnifiedMemory ? .shared : .managed
@@ -232,6 +232,7 @@ final class SparkRenderer {
 
 final class SparkView: NSView {
     let metal = CAMetalLayer()
+    private let frames = LiveFrames()
     override init(frame: NSRect) {
         super.init(frame: frame); wantsLayer = true
         metal.device = Renderer.shared.device; metal.pixelFormat = .bgra8Unorm; metal.isOpaque = false; metal.framebufferOnly = true; metal.allowsNextDrawableTimeout = true; metal.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
@@ -242,11 +243,13 @@ final class SparkView: NSView {
     func show(_ s: [Spark], _ view: CGRect) {
         let k = window?.backingScaleFactor ?? 2, z = CGSize(width: bounds.width * k, height: bounds.height * k)
         if metal.frame != bounds || metal.drawableSize != z { CATransaction.begin(); CATransaction.setDisableActions(true); metal.frame = bounds; metal.contentsScale = k; metal.drawableSize = z; CATransaction.commit() }
-        SparkRenderer.shared.draw(s, view, in: metal)
+        if metal.isHidden != s.isEmpty { metal.isHidden = s.isEmpty }
+        guard !s.isEmpty else { return }
+        frames.submit(metal) { tex in SparkRenderer.shared.encode(s, view, to: tex) }
     }
 }
 
-/// The see-through window behind the hero that shows the trail. It covers one screen, and is only there while something is visible.
+/// A transparent window around the active portion of the trail.
 final class PowerLayer {
     let powers = Powers()
     private let win = overlayWindow(CGSize(width: 100, height: 100), level: 2000), view = SparkView(frame: .zero)
@@ -258,9 +261,37 @@ final class PowerLayer {
         powers.step(dt, s.animal == .picture ? .none : s.power, style: s, feet: f.pos, k: k, act: a.act, cue: f.cue, paw: paw, quiet: alpha < 0.5)
         if powers.empty { if showing { showing = false; win.orderOut(nil) }; return }
         guard let scr = NSScreen.screens.first(where: { $0.frame.contains(f.pos) }) ?? (showing ? nil : NSScreen.main) else { return }
-        if win.frame != scr.frame { win.setFrame(scr.frame, display: false) }
-        win.alphaValue = alpha; view.show(powers.sparks(s, k: k), scr.frame)
+        let sparks = powers.sparks(s, k: k)
+        let region = Self.trailRegion(sparks, screen: scr.frame, previous: win.frame)
+        guard !region.isNull else { if showing { win.orderOut(nil); showing = false }; return }
+        if win.frame != region { win.setFrame(region, display: false) }
+        if win.alphaValue != alpha { win.alphaValue = alpha }
+        view.show(sparks, region)
         if !showing { showing = true; win.orderFrontRegardless() }
+    }
+    // Match the vertex shader's padded quads, including rotation. Reuse
+    // moderately oversized textures when the trail stays inside the region.
+    static func trailRegion(_ sparks: [Spark], screen: CGRect, previous: CGRect) -> CGRect {
+        guard !sparks.isEmpty else { return .null }
+        var ext = SIMD4<Float>(repeating: -.infinity)
+        for sp in sparks {
+            let p = sp.ab, r = max(sp.shape.x, sp.shape.y)
+            let pad = (sp.shape.z == 0 ? r * 4 + 3 : r * 1.5 + 2) * 1.42
+            ext = simd_max(ext, simd_max(SIMD4(-p.x, -p.y, p.x, p.y), SIMD4(-p.z, -p.w, p.z, p.w)) + pad)
+        }
+        let area = CGRect(x: CGFloat(-ext.x), y: CGFloat(-ext.y), width: CGFloat(ext.z + ext.x),
+                          height: CGFloat(ext.w + ext.y)).integral.intersection(screen)
+        guard !area.isEmpty else { return .null }
+        if screen.contains(previous), previous.contains(area),
+           previous.width < area.width + 384 && previous.height < area.height + 384 { return previous }
+        func axis(_ start: CGFloat, _ len: CGFloat, _ low: CGFloat, _ high: CGFloat) -> (CGFloat, CGFloat) {
+            let size = min(high - low, ceil((len + 96) / 128) * 128)
+            let origin = max(low, min(high - size, (start + (len - size) / 2).rounded()))
+            return (origin, size)
+        }
+        let x = axis(area.minX, area.width, screen.minX, screen.maxX)
+        let y = axis(area.minY, area.height, screen.minY, screen.maxY)
+        return CGRect(x: x.0, y: y.0, width: x.1, height: y.1)
     }
     func hide() { powers.clear(); showing = false; win.orderOut(nil) }
 }

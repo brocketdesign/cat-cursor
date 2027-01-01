@@ -120,6 +120,26 @@ enum SelfTest {
             }
             Lang.use("en")
         }
+        // Performance paths: varying cadence, native pointer mode, and trail bounds.
+        let sleepy = fresh()
+        for _ in 0..<500 { sleepy.step(0.1, at(500, 500)) }
+        check("idle timer reaches sleep", sleepy.anim.act == .sleep)
+        sleepy.step(0.2, at(500, 500))
+        sleepy.step(1 / 60, at(1200, 500))
+        check("motion wakes sleeping cat immediately", sleepy.anim.act == .run && sleepy.pos.x > 500)
+        let screen = CGRect(x: -1920, y: -320, width: 1920, height: 1080)
+        let spark = Spark(ab: SIMD4(-920, 260, -840, 245), color: .zero, shape: SIMD4(4, 2, 0, 0))
+        let region = PowerLayer.trailRegion([spark], screen: screen, previous: .zero)
+        check("trail crop on second display", screen.contains(region) && region.contains(CGRect(x: -947, y: 218, width: 134, height: 69)) && region.width < 512)
+        check("trail crop is stable", PowerLayer.trailRegion([spark], screen: screen, previous: region) == region)
+        check("empty trail has no window", PowerLayer.trailRegion([], screen: screen, previous: region).isNull)
+        var maxParts = 0
+        for animal in Animal.allCases { for accessory in Accessory.allCases {
+            var style = Style(); style.animal = animal; style.accessory = accessory
+            let rig = buildRig(Pose(), style: style, heading: 0, eyes: .open, spinner: -1, time: 0, bones: false)
+            maxParts = max(maxParts, rig.prims.count)
+        } }
+        check("all rigs fit in the shader mask", maxParts <= 64, String(maxParts))
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#

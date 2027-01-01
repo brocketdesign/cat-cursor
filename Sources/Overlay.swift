@@ -55,8 +55,14 @@ final class Overlay: NSObject {
     private let win = overlayWindow(CGSize(width: 100, height: 100), level: 2001)
     private let dotWin = overlayWindow(CGSize(width: 96, height: 96), level: 2002)
     private let dot = CALayer(), glyph = CALayer()
-    private var link: CADisplayLink?, before: CFTimeInterval = 0, slow: Double = 0, tick = 0
-    private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
+    private var link: CADisplayLink?, before: CFTimeInterval = 0
+    private var nextPointer = 0.0, nextGlyph = 0.0, nextScan = 0.0, nextVolume = 0.0
+    private var scanning = false, lastPoint: CGPoint?, lastFrame: CGRect?
+    private var wakeMonitors: [Any] = [], idleTimer: Timer?
+    private var parked: Bool { idleTimer != nil }
+    private var lastScan = -Double.infinity, dotVisible = false
+    private let polls = DispatchQueue(label: "local.catcursor.polls", qos: .utility)
+    private var counts = SIMD3<UInt32>(), keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
     private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, observers: [NSObjectProtocol] = []
     private var arrowSig = "", glyphSig = ""
     let yarn = Yarn(), power = PowerLayer()
@@ -78,11 +84,13 @@ final class Overlay: NSObject {
 
     func start() {
         guard !running else { return }
-        running = true; before = 0
+        running = true; before = 0; lastFrame = nil; lastPoint = nil
+        nextScan = 0; nextGlyph = 0; nextVolume = 0; nextPointer = 0
         counts = readCounts(); keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
-        volume = SystemVolume.read(); arrowSig = Self.signature(NSCursor.arrow)
+        volume = nil; volumeEvent = nil; arrowSig = Self.signature(NSCursor.arrow)
         follower.jump(to: CGPoint(x: NSEvent.mouseLocation.x + 60, y: NSEvent.mouseLocation.y + 30))
-        win.orderFrontRegardless(); dotWin.orderFrontRegardless()
+        win.alphaValue = 1; fade = 1; typingHidden = false
+        win.orderFrontRegardless()
         let onScroll: (NSEvent) -> Void = { [weak self] e in self?.scroll += e.scrollingDeltaY == 0 ? e.scrollingDeltaX : e.scrollingDeltaY }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: onScroll) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { onScroll($0); return $0 }) { monitors.append(l) }
@@ -93,40 +101,116 @@ final class Overlay: NSObject {
     }
     func stop() {
         guard running else { return }
-        running = false; link?.invalidate(); link = nil
+        setIdleRate(0); running = false; link?.invalidate(); link = nil
         monitors.forEach(NSEvent.removeMonitor); monitors = []
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); observers = []
-        win.orderOut(nil); dotWin.orderOut(nil); power.hide(); yarn.remove(); SystemPointer.show()
+        win.orderOut(nil); dotWin.orderOut(nil); dotVisible = false; power.hide(); yarn.remove(); SystemPointer.show()
     }
     private func makeLink() {
         link?.invalidate()
         link = win.displayLink(target: self, selector: #selector(frame(_:)))
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link?.add(to: .main, forMode: .common)       // .common keeps the cat alive while menus are open
     }
 
-    private func readCounts() -> [UInt32] {
-        [.leftMouseDown, .rightMouseDown, .otherMouseDown].map { CGEventSource.counterForEventType(.combinedSessionState, eventType: $0) }
+    // Only listen for motion while parked. Registering a global monitor during
+    // tracking would dispatch every event from a high-polling-rate mouse.
+    private func setIdleRate(_ fps: Double) {
+        if fps == 0 {
+            guard parked else { return }
+            idleTimer?.invalidate(); idleTimer = nil
+            link?.isPaused = false
+            wakeMonitors.forEach(NSEvent.removeMonitor); wakeMonitors.removeAll()
+            return
+        }
+        let interval = 1 / fps
+        if idleTimer?.timeInterval == interval { return }
+        idleTimer?.invalidate()
+        link?.isPaused = true
+        let pulse = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            guard let self, self.running, self.parked else { return }
+            self.advance(CACurrentMediaTime())
+        }
+        pulse.fireDate = Date(timeIntervalSinceNow: interval)
+        pulse.tolerance = interval * 0.05
+        idleTimer = pulse
+        RunLoop.main.add(pulse, forMode: .common)
+        guard wakeMonitors.isEmpty else { return }
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+                                               .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel]
+        let wake: (NSEvent) -> Void = { [weak self] _ in
+            guard let self, self.parked, self.running else { return }
+            self.setIdleRate(0)
+            if self.win.alphaValue == 0 { self.win.alphaValue = 0.01 }
+            // The new display rate may not take effect until the next refresh.
+            self.positionDot(NSEvent.mouseLocation, show: self.model.showDot && self.model.hidePointer)
+            self.nextGlyph = 0
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.running, !self.parked else { return }
+                self.advance(CACurrentMediaTime())
+            }
+        }
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: events, handler: wake) { wakeMonitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: events, handler: { wake($0); return $0 }) { wakeMonitors.append(l) }
+    }
+
+    private func positionDot(_ point: CGPoint, show: Bool) {
+        if !show {
+            if dotVisible { dotWin.orderOut(nil); dotVisible = false }
+            return
+        }
+        if point != lastPoint {
+            lastPoint = point
+            dotWin.setFrameOrigin(CGPoint(x: point.x - 48, y: point.y - 48))
+        }
+        if !dotVisible { dotWin.orderFrontRegardless(); dotVisible = true }
+    }
+
+    private func readCounts() -> SIMD3<UInt32> {
+        SIMD3(CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown),
+              CGEventSource.counterForEventType(.combinedSessionState, eventType: .rightMouseDown),
+              CGEventSource.counterForEventType(.combinedSessionState, eventType: .otherMouseDown))
     }
     private static func signature(_ c: NSCursor) -> String { "\(c.image.size)\(c.hotSpot)" }
 
-    private func sample() -> MouseSample {
-        var m = MouseSample(); m.p = NSEvent.mouseLocation
+    private func sample(_ p: CGPoint, keysNow: UInt32) -> MouseSample {
+        var m = MouseSample(); m.p = p
         let b = NSEvent.pressedMouseButtons; m.left = b & 1 != 0; m.right = b & 2 != 0; m.other = b & 4 != 0
         let c = readCounts()
         m.leftClicks = Int(c[0] &- counts[0]); m.rightClicks = Int(c[1] &- counts[1]); m.otherClicks = Int(c[2] &- counts[2]); counts = c
         m.scroll = scroll; scroll = 0; m.volume = volumeEvent; volumeEvent = nil
         m.busy = CACurrentMediaTime() < busyUntil; m.small = menuOpen
-        m.typed = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown) != keys
+        m.typed = keysNow != keys
         return m
     }
 
-    /// Things that only need checking a few times a second.
-    private func slowPoll() {
-        if let v = SystemVolume.read() { if let o = volume, abs(o - v) > 0.004 { volumeEvent = v }; volume = v }
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        menuOpen = list.contains { ($0[kCGWindowLayer as String] as? Int) == 101 }
-        // Only the arrow is replaced. Text, hand and resize pointers carry meaning, so show those as they are.
-        if model.showDot, let c = NSCursor.currentSystem {
+    // Keep synchronous WindowServer and audio queries off the input thread.
+    // Only one poll may be in flight, including when the system is busy.
+    private func poll(_ now: Double, click: Bool) {
+        if click { nextScan = min(nextScan, lastScan + 0.18) }
+        if !scanning && (now >= nextScan || now >= nextVolume) {
+            let scan = now >= nextScan, audio = now >= nextVolume
+            if scan { lastScan = now; nextScan = now + (menuOpen ? 0.25 : parked ? 5 : 1.5) }
+            if audio { nextVolume = now + (parked ? 0.75 : 0.35) }
+            scanning = true
+            polls.async { [weak self] in
+                let v = audio ? SystemVolume.read() : nil
+                let menu: Bool? = scan ? Self.hasMenu() : nil
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.scanning = false
+                    guard self.running else { return }
+                    if let menu { self.menuOpen = menu }
+                    if let v {
+                        if let o = self.volume, abs(o - v) > 0.004 { self.volumeEvent = v }
+                        self.volume = v
+                    }
+                }
+            }
+        }
+        guard now >= nextGlyph else { return }
+        nextGlyph = now + (parked ? 2 : 0.18)
+        if model.showDot, model.hidePointer, !typingHidden, let c = NSCursor.currentSystem {
             let sig = Self.signature(c)
             if sig != glyphSig {
                 glyphSig = sig
@@ -143,47 +227,81 @@ final class Overlay: NSObject {
         }
     }
 
-    @objc private func frame(_ l: CADisplayLink) {
-        let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : min(0.05, now - before); before = now
-        tick += 1; slow += dt
-        if slow > 0.2 { slow = 0; if script == nil { slowPoll() } }
-        var m: MouseSample
-        if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
+    private static func hasMenu() -> Bool {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.contains { ($0[kCGWindowLayer as String] as? Int) == 101 }
+    }
 
-        if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
+    @objc private func frame(_ l: CADisplayLink) {
+        if running && !parked { advance(l.timestamp) }
+    }
+
+    private func advance(_ now: Double) {
+        let elapsed = now - before
+        // Some displays ignore preferredFrameRateRange. Keep a software cap
+        // as well, and use elapsed time so naps and play stay on time.
+        if before != 0 && elapsed < 1.0 / 60 - 0.001 { return }
+        let dt = before == 0 ? 1 / 60.0 : min(parked ? 0.35 : 0.05, elapsed)
+        before = now
+        var m: MouseSample
+        if let s = script {
+            scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x
+        } else {
+            let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+            m = sample(NSEvent.mouseLocation, keysNow: kc)
+            keys = kc
+            poll(now, click: m.leftClicks + m.rightClicks + m.otherClicks > 0)
+        }
+        if model.hidePointer, script == nil {
+            if now >= nextPointer { SystemPointer.hide(); nextPointer = now + (parked ? 0.3 : 0.1) }
+        } else { SystemPointer.show(); nextPointer = 0 }
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps; follower.toy = model.toy
         let wasP = follower.pos
         follower.step(dt, m)
         if script == nil, let c = follower.cue { model.sound(c) }
 
-        // Step aside while typing, like the normal pointer does.
-        let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
-        if kc != keys { keys = kc; if model.hideTyping, script == nil, follower.idle > 0.3 { typingHidden = true } }
-        if follower.idle < 0.05 || follower.calm > 30 && follower.anim.act == .play { typingHidden = false }      // the typing is long over: come back and play
-        fade += ((typingHidden ? 0 : 1) - fade) * CGFloat(1 - exp(-10 * dt))
-        win.alphaValue = fade * CGFloat(model.opacity)
-
-        let q = k * follower.shrink
-        let sz = CGSize(width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k)
-        let o = CGPoint(x: follower.pos.x - CGFloat(originU.x) * k, y: follower.pos.y - CGFloat(originU.y) * k)
-        if q < k * 0.995 {     // smaller over menus: shrink the whole canvas around the feet
-            let r = follower.shrink
-            win.setFrame(CGRect(x: follower.pos.x - CGFloat(originU.x) * q, y: follower.pos.y - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r), display: false)
-        } else if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
-        else if o != win.frame.origin { win.setFrameOrigin(o) }
-        cat.render(follower.anim, model.current)
-        power.step(dt, model.current, follower, k: q, alpha: win.alphaValue)
-
-        let showDot = model.showDot && model.hidePointer && !typingHidden
-        dotWin.alphaValue = showDot ? 1 : 0
-        dotWin.setFrameOrigin(CGPoint(x: m.p.x - 48, y: m.p.y - 48))
+        let act = follower.anim.act
+        if m.typed, model.hideTyping, follower.idle > 0.3 { typingHidden = true }
+        if !model.hideTyping || follower.idle < 0.05 || follower.calm > 30 && act == .play { typingHidden = false }
+        positionDot(m.p, show: model.showDot && model.hidePointer && !typingHidden)
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
+        let target: CGFloat = typingHidden ? 0 : 1
+        fade += (target - fade) * CGFloat(1 - exp(-10 * dt))
+        if abs(fade - target) < 0.003 { fade = target }
+        let alpha = fade * CGFloat(model.opacity)
+        // The timer owns the fully hidden state. Restore opacity before
+        // handing updates back to the window's display link.
+        if win.alphaValue != alpha { win.alphaValue = alpha }
+        let settled = follower.idle > 1 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 &&
+                      !m.left && !m.right && !m.other && !yarn.moving && !power.showing && fade == target
+        let rest = settled && (act == .sleep || act == .sit || act == .idle) && follower.anim.t > 0.6
+        let idleRate: Double
+        if !settled || script != nil { idleRate = 0 }
+        else if alpha == 0 { idleRate = 4 }
+        else if rest { idleRate = act == .sleep ? 5 : 10 }
+        else { idleRate = 20 }
+        setIdleRate(idleRate)
+        guard alpha > 0 else {
+            if power.showing { power.hide() }
+            return
+        }
 
-        // Napping costs next to nothing: drop the frame rate when little is happening.
-        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing && follower.anim.act != .play
-        let want: Float = follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : 60)
-        if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
+        // Round window geometry once. Tiny spring deltas and fractional cat
+        // sizes used to cause a WindowServer resize even at complete rest.
+        let q = k * (follower.shrink < 0.995 ? follower.shrink : 1)
+        let rect = CGRect(x: (follower.pos.x - CGFloat(originU.x) * q).rounded(),
+                          y: (follower.pos.y - CGFloat(originU.y) * q).rounded(),
+                          width: (CGFloat(canvasW) * q).rounded(), height: (CGFloat(canvasH) * q).rounded())
+        let resized = rect.size != lastFrame?.size
+        if resized { win.setFrame(rect, display: false) }
+        else if rect.origin != lastFrame?.origin { win.setFrameOrigin(rect.origin) }
+        lastFrame = rect
+        let style = model.current
+        cat.render(follower.anim, style)
+        if style.power != .none || power.showing {
+            power.step(dt, style, follower, k: q, alpha: alpha)
+        }
     }
 
     var windowNumber: Int { win.windowNumber }
