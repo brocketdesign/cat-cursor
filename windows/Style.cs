@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
-enum Animal { cat, fox, bunny, bear, dog, picture }
+enum Animal { cat, fox, bunny, bear, dog, picture, corgi }
 enum Pattern { solid, tabby, tuxedo, patches, points, spots }
 enum Accessory { none, collar, bow, santa }
 
@@ -30,7 +30,7 @@ sealed class Style
     public static string[] AnimalLabels => Enum.GetNames(typeof(Animal)).Select(n => Lang.L("animal." + n)).ToArray();
     public static string[] PatternLabels => Enum.GetNames(typeof(Pattern)).Select(n => Lang.L("pattern." + n)).ToArray();
     public static string[] AccessoryLabels => Enum.GetNames(typeof(Accessory)).Select(n => Lang.L("wear." + n)).ToArray();
-    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!" }[(int)a];
+    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!", "WOOF!" }[(int)a];
 
     public static readonly Style[] Builtins = {
         new Style { id = "midnight" },
@@ -43,6 +43,7 @@ sealed class Style
         new Style { id = "bunny", name = "Bunny", animal = Animal.bunny, fur = "FFF9F3", fur2 = "F3DCD3", eye = "3A2B2B", pupil = "241919", pupilSize = 0.9f, outline = "D9C6BF", inner = "F6B8BE", nose = true, accent = "F08CA0", word = "SQUEAK!" },
         new Style { id = "bear", name = "Bear", animal = Animal.bear, fur = "8A5A3A", fur2 = "D9B48C", eye = "20130C", pupil = "160C07", pupilSize = 0.9f, eyeSize = 0.8f, inner = "D9B48C", nose = true, chub = 1.18f, word = "ROAR!" },
         new Style { id = "puppy", name = "Puppy", animal = Animal.dog, pattern = Pattern.patches, fur = "FFF4E2", fur2 = "A86A3D", eye = "2A1B12", pupil = "1B110B", pupilSize = 0.9f, outline = "CDB79C", inner = "A86A3D", nose = true, accessory = Accessory.collar, accessoryColor = "3E8EDE", word = "WOOF!" },
+        new Style { id = "corgi", name = "Corgi", animal = Animal.corgi, pattern = Pattern.tuxedo, fur = "CA8C51", fur2 = "FFFAEF", inner = "87512F", eye = "39271F", pupil = "161419", eyeSize = .91f, pupilSize = .94f, outline = "EFDCC1", nose = true, chub = 1.04f, accessory = Accessory.collar, accessoryColor = "C51932", word = "WOOF!" },
         new Style { id = "santa", name = "Santa Paws", accessory = Accessory.santa },
         new Style { id = "frog", name = "Emoji", animal = Animal.picture, word = "RIBBIT!" },
     };
