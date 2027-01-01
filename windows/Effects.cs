@@ -35,10 +35,10 @@ static class Effects
     static Color Fade(Color c, double k) => Color.FromArgb((int)(c.A * Math.Max(0, Math.Min(1, k))), c);
     static Color Grey(double w, double k) => Fade(Color.FromArgb((int)(w * 255), (int)(w * 255), (int)(w * 255)), k);
 
-    public static void Draw(Graphics g, Animator a, RigFrame f, Style s, bool bones = false)
+    public static void Draw(Graphics g, Animator a, RigFrame f, Style s, bool bones = false, bool noToy = false)
     {
         float t = a.t, hx = f.head.x, hy = f.head.y, top = f.earTop.y; var accent = Style.Rgb(s.accent);
-        if (a.toyShow > 0.02f) Toys.Draw(g, a);
+        if (!noToy && a.toyShow > 0.02f) Toys.Draw(g, a);
         switch (a.act)
         {
             case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:

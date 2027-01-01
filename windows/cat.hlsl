@@ -95,9 +95,22 @@ float4 shade(float2 at) {
             m = r > .3 ? 1 - smoothstep(.2, .28, length(o - (r - .5) * .3)) : 0;
             if (part == 2 && f > .3 && uu < .25) m = 0;
             if (part == 7) m = 0;
+        } else if (pat >= 6) {                                                 // hero suit
+            if (part <= 1 || (part >= 3 && part <= 7)) m = 1;
+            if (part == 2 && hh > 0 && f > 0) {
+                float se = aa / u.headC.w;
+                if (pat == 6) m = cover(max(abs(uu - .03) - .27 + .10 * abs(l) - .05 * (1.0 - smoothstep(0.0, 0.12, abs(l))), abs(l) - .93), se * 1.5);   // eye mask
+                else m = 1 - cover(length(float2(l * .92, uu + .62)) - .46, se * 1.5);                       // hood, open around the mouth
+            } else if (part == 2 && pat == 7) m = 1;
+            if (part == 2 && pat == 6 && hh > 0 && f <= 0) m = 1 - smoothstep(.08, .12, abs(uu - .03));       // the mask's band goes round
+            if (part == 8 && pat == 7) m = 1;
         }
         col = lerp(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
-        if (u.p3.z == 1 && part == 7) col = u.inner.rgb;                       // fox socks
+        if (pat >= 6) {                                                        // boots and belt in the cape's colour
+            float ac = part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
+            col = lerp(col, u.acc.rgb, ac);
+        }
+        if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;           // fox socks
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);

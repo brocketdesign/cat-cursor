@@ -22,7 +22,7 @@ static class Store
 sealed class Settings
 {
     public string selected = "midnight", language = "", look = "yarn", toy = "yarn";       // no language follows the computer
-    public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
+    public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true, hideShot = false;     // hideShot: left out of screenshots and screen sharing
     public double size = 72, opacity = 1, soundVolume = 0.5;
 }
 
@@ -37,7 +37,7 @@ sealed class Model
     volatile Style now = Style.Builtins[0];
     public Style Current => now;                    // the cat's thread reads this, so a style is replaced, never changed in place
     public event Action Changed;                    // the style, or the list of styles
-    public event Action Toggled, Spoke;             // Spoke: another language was chosen
+    public event Action Toggled, Spoke, SettingsChanged;     // Spoke: another language was chosen; SettingsChanged: a setting was touched outside the Studio
     Timer saving;
 
     public Model()
@@ -78,6 +78,7 @@ sealed class Model
     public void UsePicture(string file) { string n = NewId() + Path.GetExtension(file); File.Copy(file, Path.Combine(Store.Folder, n)); Edit(s => { s.animal = Animal.picture; s.imageFile = n; }); }
 
     public void Toggle(bool on) { if (set.enabled == on) return; set.enabled = on; SaveSoon(); Toggled?.Invoke(); }
+    public void NotifySettingsChanged() { SaveSoon(); SettingsChanged?.Invoke(); }
     public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume); }
 
     public void SaveSoon() { if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }

@@ -37,6 +37,11 @@ static class SelfTest
         bool Does(double secs, Act a, Action<int, Box> c) { f = Fresh(); return Go(secs, f, (t, i) => Still500(c, i)).Contains(a); }
         Check("left click", Does(0.1, Act.leftPaw, (i, b) => b.m.leftClicks = i == 2 ? 1 : 0)); Check("right click", Does(0.1, Act.rightPaw, (i, b) => b.m.rightClicks = i == 2 ? 1 : 0)); Check("middle click", Does(0.1, Act.bothPaws, (i, b) => b.m.otherClicks = i == 2 ? 1 : 0));
         f = Fresh(); Check("drag", Go(0.5, f, (t, i) => { var m = At(500 + 100 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m; }).Contains(Act.drag));
+        f = Fresh(); Go(1, f, (t, i) => { var m = At(500 + 100 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m; }); float slowDrag = f.anim.gait;
+        f = Fresh(); Go(1, f, (t, i) => { var m = At(500 + 500 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m; }); float quickDrag = f.anim.gait;
+        Check("drag legs keep up with the pointer", f.anim.act == Act.drag && quickDrag > slowDrag + 0.2f, slowDrag + " " + quickDrag);
+        f = Fresh(); Go(0.6, f, (t, i) => { var m = At(500 + 500 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m; }); Go(0.5, f, (t, i) => { var m = At(800, 500); m.left = true; return m; });
+        Check("drag legs stop when the hand stops", f.anim.act == Act.drag && f.anim.gait < 0.05f, f.anim.gait);
         Go(1, f, (t, i) => At(550, 500)); Check("drag ends", f.anim.act == Act.idle, f.anim.act);
         Check("scroll rolls", Does(0.4, Act.roll, (i, b) => b.m.scroll = 4)); Go(1, f, (t, i) => At(500, 500)); Check("roll ends", f.anim.act == Act.idle, f.anim.act);
         Check("volume talks", Does(0.1, Act.meow, (i, b) => b.m.volume = i == 1 ? 0.5f : (float?)null)); Check("busy waits", Does(0.2, Act.loading, (i, b) => b.m.busy = true));
@@ -62,6 +67,7 @@ static class SelfTest
             Check(toy + " moves smoothly", jump < 5 && body < 95, jump + " " + body);
             Go(0.1, f, (t, i) => At(560, 500)); Check("drops the " + toy + " when the mouse moves", f.anim.act != Act.play); Go(0.4, f, (t, i) => At(560, 500)); Check("and it is gone", f.anim.toyShow < 0.02f);
         }
+        { var ta = new Animator { toys = Plaything.yarn }; ta.play(Act.play); for (int i = 0; i < 40; i++) ta.step(1 / 60f); ta.heading = 2.35f; Check("a toy goes behind a cat facing away", ta.toyShow > 0.9f && Still.ToyBehind(ta)); ta.heading = -2.35f; Check("and stays in front of one facing you", !Still.ToyBehind(ta)); }
         f = Left(Plaything.none); Check("no toy, no play", !Go(39, f, (t, i) => At(500, 500)).Contains(Act.play)); f = Left(Plaything.any); Go(18, f, (t, i) => At(500, 500)); Check("surprise picks a real toy", Toys.Real.Contains(f.anim.toy) && f.anim.act == Act.play);
         Check("one sound per click", Cues(1, (t, i) => Still500((n, b) => b.m.leftClicks = n == 2 ? 1 : 0, i)).SequenceEqual(new[] { Act.leftPaw })); Check("one sound per scroll", Cues(1, (t, i) => Still500((n, b) => b.m.scroll = 4, i)).SequenceEqual(new[] { Act.roll }));
         Check("one sound per volume change", Cues(1, (t, i) => Still500((n, b) => b.m.volume = n == 1 ? 0.5f : (float?)null, i)).SequenceEqual(new[] { Act.meow }));
@@ -88,6 +94,51 @@ static class SelfTest
         b1.Speak(nl.id); Check("somebody's own language works", Lang.L("tab.style") == "Stijl" && Lang.L("tab.cursor") == "Cursor" && Finds("nl-BE") == nl.id, nl.id); Check("its file stays in its folder", Path.GetFullPath(Path.GetDirectoryName(nl.file)) == Path.GetFullPath(Lang.Folder)); Check("adding it again replaces it", Lang.All.Count == had);
         b1.Save(); Lang.Use("en"); var again = new Model(); Check("the language is remembered", again.set.language == nl.id && Lang.Now.id == nl.id); Lang.Remove(nl); again.Speak(""); Check("a language can be removed", Lang.All.Count == had - 1 && Lang.Now.file == null); again.Speak("en"); again.Save();
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin);
+        // Heroes
+        Check("six heroes", Style.Builtins.Count(x => x.power != Power.none) == 6);
+        var olds = Style.FromJson(js.Deserialize<Dictionary<string, object>>("{\"pattern\":1,\"name\":\"Old\",\"accent\":\"E5B437\",\"accessory\":\"collar\",\"fluff\":1,\"outline\":\"FAFAF7\",\"ears\":1,\"word\":\"MEOW!\",\"head\":1,\"pupil\":\"15181C\",\"eye\":\"F2D24B\",\"accessoryColor\":\"D8392F\",\"animal\":\"cat\",\"eyeSize\":1,\"outlineWidth\":1,\"fur2\":\"59626F\",\"pupilSize\":0.8,\"inner\":\"C8A3A6\",\"nose\":true,\"chub\":1,\"tail\":1,\"id\":\"OLD\",\"fur\":\"8E97A3\"}"));
+        Check("styles saved before heroes still open", olds.power == Power.none);
+        var heroCopy = Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(Style.Builtins.First(x => x.id == "voltpaw").ToJson())));
+        Check("hero styles survive saving", heroCopy.power == Power.lightning && heroCopy.pattern == Pattern.hood && heroCopy.accessory == Accessory.cape);
+        foreach (var hs in Style.Builtins)
+        {
+            var pw = new Powers(); bool hero = hs.power != Power.none; var ff = Fresh(); int most = 0; double slow = 0;
+            void Go2(double secs, Func<double, int, MouseSample> g2) { for (int i = 0; i < (int)(secs * 60); i++) { ff.step(1 / 60.0, g2(i / 60.0, i)); var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); pw.Step(1 / 60.0, hs.power, hs, ff.pos, 0.72, ff.anim.act, ff.cue, ff.pos); most = Math.Max(most, pw.Sparks(hs, 0.72).Count); slow = Math.Max(slow, (System.Diagnostics.Stopwatch.GetTimestamp() - t0) / (double)System.Diagnostics.Stopwatch.Frequency); } }
+            Go2(3, (t, i) => At(500 + 700 * Math.Sin(t * 4), 500 + 300 * Math.Cos(t * 5))); int trail = most;
+            most = 0; Go2(3, (t, i) => At(500, 500)); most = 0;
+            Go2(0.4, (t, i) => { var m = At(500, 500); m.leftClicks = i == 2 ? 1 : 0; return m; });
+            Check(hs.name + ": trail and tap", hero ? trail > 15 && most > 3 : trail == 0 && most == 0, $"trail {trail}, tap {most}, slowest {slow * 1000:0.00} ms");
+            Go2(45, (t, i) => At(500, 500)); Check(hs.name + ": nothing left while asleep", pw.Empty);
+        }
+
+        {   // hide while typing
+            var tf = new TypingFlee();
+            void Tick(int n, Func<int, bool> typed, bool moved = false)
+            { for (int i = 0; i < n; i++) tf.Step(1 / 60.0, typed(i), moved, false, true, moved ? 0 : 9); }
+            Tick(60, i => false); Check("typing: idle stays shown", !tf.typing && !tf.fleeing && !tf.fled);
+            Tick(1, i => true); Check("typing: starts a flee", tf.typing && tf.fleeing && !tf.fled && (tf.dir == -1 || tf.dir == 1), tf.dir);
+            Tick(30, i => i % 15 == 0); Check("typing: still fleeing", tf.fleeing && tf.typing);
+            tf.FadeDone(0.5); Check("typing: not done before the fade ends", tf.fleeing);
+            tf.FadeDone(0.01); Check("typing: fled after the fade", !tf.fleeing && tf.fled && tf.typing);
+            Tick(60, i => i % 15 == 0); Check("typing: stays gone, no second flee", tf.typing && tf.fled && !tf.fleeing);
+            Tick(120, i => false); Check("typing: comes back after the keys stop", !tf.typing && !tf.fled && !tf.fleeing);
+            Tick(1, i => true); Check("typing: flees again", tf.typing && tf.fleeing);
+            Tick(10, i => false, moved: true); Check("typing: a pointer move brings it back", !tf.typing && !tf.fleeing && !tf.fled);
+            tf.Step(1 / 60.0, true, false, false, true, 9); tf.Step(1 / 60.0, true, false, false, true, 9); Check("typing: a key starts it again", tf.typing);
+            tf.Step(1 / 60.0, true, false, false, false, 9); Check("typing: turning the setting off ends it at once", !tf.typing && !tf.fleeing && !tf.fled);
+            var tf2 = new TypingFlee(); for (int i = 0; i < 60; i++) tf2.Step(1 / 60.0, i == 3, false, false, false, 9);
+            Check("typing: nothing when the setting is off", !tf2.typing);
+        }
+        {   // slow way home after typing: capped speed and facing the pointer
+            f = Fresh(); f.capSpeed = 300; f.jump(new P2(100, 500)); Go(1, f, (t, i) => At(500, 500));
+            Check("homing: still on the way after 1 s", f.gap > 60, f.gap);
+            Check("homing: runs facing the pointer", Math.Abs(M.wrapAngle(f.anim.heading)) < 0.3f, f.anim.heading);
+            Go(3, f, (t, i) => At(500, 500));
+            Check("homing: gets there", f.gap < 45, f.gap);
+            f = Fresh(); f.jump(new P2(100, 500)); Go(1, f, (t, i) => At(500, 500));
+            Check("homing: without the cap it flies back", f.gap < 45, f.gap);
+        }
+
         File.WriteAllText(path, log.ToString()); return ok;
     }
     sealed class Box { public MouseSample m; }
@@ -138,6 +189,11 @@ static class SelfTest
         o.hearing = () => Hearing.elsewhere; Check("the permission screen gets the normal arrow", Soon(() => SystemPointer.Fingerprint() == arrow));
         o.hearing = () => Hearing.all; Check("and the dot returns after it", Soon(() => SystemPointer.Fingerprint() == dot));
         o.Stop(); Check("gives the arrow back", SystemPointer.Fingerprint() == arrow); Check("no errors", o.failed == null, o.failed);
+        using (var probe = new Layer(false))
+        {
+            probe.HideFromCapture(true); Native.GetWindowDisplayAffinity(probe.Handle, out uint aff); Check("hides from screenshots", aff == 0x11u, aff);
+            probe.HideFromCapture(false); Native.GetWindowDisplayAffinity(probe.Handle, out aff); Check("and shows in them again", aff == 0u, aff);
+        }
         File.WriteAllText(Path.Combine(dir, "screen.txt"), log.ToString()); return ok;
     }
 
@@ -182,4 +238,72 @@ static class SelfTest
         step = "every setting"; int pressed = 0; foreach (var look in new[] { "parts", "yarn" }) { s.Dress(look); for (int i = 0; i < 6; i++) { pressed += s.ClickForm(i); Wait(0.05); } } Check("every setting moves", pressed > 100 && bad == null, pressed + " " + bad); Check("the design is remembered", model.set.look == "yarn"); s.Snap(Path.Combine(dir, "studio-after.png")); Check("own styles appear", model.custom.Count == 2 && bad == null, bad);
         step = "closing"; s.Close(); Wait(0.2); Check("closes", bad == null, bad); File.WriteAllText(Path.Combine(dir, "studio.txt"), log.ToString()); return ok;
     }
+    public static bool CursorTest(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        SystemPointer.Replace(true, 1, new Model().Current);
+        try
+        {
+            foreach (var id in SystemPointer.Ids)
+                using (var b = new Bitmap(96, 96)) using (var g = Graphics.FromImage(b))
+                {
+                    g.Clear(Color.FromArgb(0x88, 0x88, 0x88));
+                    IntPtr dc = g.GetHdc(); Native.DrawIconEx(dc, 0, 0, Native.LoadCursor(IntPtr.Zero, (IntPtr)id), 96, 96, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); Native.GdiFlush();
+                    b.Save(Path.Combine(dir, id + ".png"), ImageFormat.Png);
+                }
+        }
+        finally { SystemPointer.Restore(); }
+        return true;
+    }
+    public static bool MenuTest(string dir)
+    {
+        Directory.CreateDirectory(dir); Watch(Path.Combine(dir, "menutest.txt"), 90);
+        var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+        var model = new Model(); model.set.sounds = true;
+        void Wait(double secs) { var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(secs) }; t.Tick += (o, e) => { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f); }
+        Exception bad = null; app.DispatcherUnhandledException += (o, e) => { bad = e.Exception; e.Handled = true; };
+        void Move(int x, int y)
+        {
+            var vs = System.Windows.Forms.Screen.PrimaryScreen.Bounds;      // no MOUSEEVENTF_VIRTUALDESK: absolute coords are relative to the primary screen
+            int dx = (int)Math.Round((x - vs.Left) * 65535.0 / (vs.Width - 1)), dy = (int)Math.Round((y - vs.Top) * 65535.0 / (vs.Height - 1));
+            Native.SendInput(1, new[] { new Native.MOUSEINPUT { dx = dx, dy = dy, flags = 0x8001 } }, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MOUSEINPUT)));
+        }
+        var m = new TrayMenu(model, new Overlay(model), () => { }, () => { });
+        m.ShowAt(new Point(1200, 950)); Wait(0.6);
+        Check("the menu opens by the pointer", m.IsLoaded && m.ActualWidth > 200 && m.ActualHeight > 150 && bad == null, m.ActualWidth + "x" + m.ActualHeight + " at " + m.Left + "," + m.Top + " " + bad);
+        Check("it stays inside the screen", m.Left >= 0 && m.Top >= 0, m.Left + "," + m.Top);
+        Shot(Path.Combine(dir, "menu.png"));
+        var sp = m.StyleRowPoint(); Move((int)sp.X, (int)sp.Y); Wait(0.8);
+        Native.GetCursorPos(out var cp);
+        Check("the pointer reaches the Style row", Math.Abs(cp.x - sp.X) < 6 && Math.Abs(cp.y - sp.Y) < 6, cp.x + "," + cp.y + " want " + sp.X + "," + sp.Y + " over=" + m.RowHovered);
+        Check("hovering the Style row opens the list", m.StylesOpen && m.IsVisible && bad == null, "open=" + m.StylesOpen + " vis=" + m.IsVisible + " " + bad);
+        Shot(Path.Combine(dir, "menu-hover.png"));
+        var lp = m.StyleListPoint(); Move((int)lp.X, (int)lp.Y); Wait(0.5);
+        Check("the list stays open over the list", m.StylesOpen && m.IsVisible, "open=" + m.StylesOpen + " lp=" + lp.X + "," + lp.Y);
+        Shot(Path.Combine(dir, "menu-hover-list.png"));
+        Move((int)sp.X, (int)(sp.Y + 160)); Wait(0.8);
+        Check("the list closes when the pointer leaves", !m.StylesOpen && m.IsVisible && bad == null, "open=" + m.StylesOpen + " " + bad);
+        m.Dismiss(); Wait(0.3);
+        Check("it closes without errors", bad == null && !m.IsVisible, bad);
+        // near the corner of the screen, the way the tray opens it
+        var m2 = new TrayMenu(model, new Overlay(model), () => { }, () => { });
+        m2.ShowAt(new Point(1900, 1060)); Wait(0.6);
+        var sp2 = m2.StyleRowPoint(); Move((int)sp2.X, (int)sp2.Y); Wait(0.8);
+        Check("the Style list opens near the screen edge", m2.StylesOpen && m2.StyleConnected && m2.IsVisible && bad == null, "open=" + m2.StylesOpen + " win=" + m2.Left + "," + m2.Top + " sp2=" + sp2.X + "," + sp2.Y + " " + m2.StyleInfo() + " " + bad);
+        Shot(Path.Combine(dir, "menu-edge-styles.png"));
+        m2.Dismiss(); Wait(0.3);
+        // look at what the swapped cursors are
+        Directory.CreateDirectory(Path.Combine(dir, "cursors"));
+        SystemPointer.Replace(true, 1);
+        foreach (var id in SystemPointer.Ids)
+            using (var b = new Bitmap(96, 96)) using (var g = Graphics.FromImage(b))
+            {
+                g.Clear(Color.FromArgb(0x88, 0x88, 0x88));
+                IntPtr dc = g.GetHdc(); Native.DrawIconEx(dc, 0, 0, Native.LoadCursor(IntPtr.Zero, (IntPtr)id), 96, 96, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); Native.GdiFlush();
+                b.Save(Path.Combine(dir, "cursors", id + ".png"), ImageFormat.Png);
+            }
+        SystemPointer.Restore();
+        File.WriteAllText(Path.Combine(dir, "menutest.txt"), log.ToString()); return ok;
+    }
+
 }

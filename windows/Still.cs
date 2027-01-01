@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 
 /// Draws one live character, or a still picture of one: gallery, icons, test sheets.
 static class Still
@@ -14,10 +15,38 @@ static class Still
     public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false)
     {
         bool pic = s.animal == Animal.picture;
-        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time);
+        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time, 1, a.wind);
         if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
+        bool behind = ToyBehind(a);
+        if (behind)
+        {
+            if (toyLayer == null || toyLayer.w != to.w || toyLayer.h != to.h) { toyLayer?.Dispose(); toyLayer = new Surface(to.w, to.h); }
+            toyLayer.Clear();
+            using (var g = Graphics.FromImage(toyLayer.bmp)) { Effects.Setup(g, toyLayer.h, scale, ox, oy); Toys.Draw(g, a); }
+            CompositeUnder(to, toyLayer);
+        }
         if (!pic && !bones && !Effects.Active(a)) return;
-        using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic); }
+        using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic, behind); }
+    }
+
+    /// When the cat faces away, the toy it plays with is on its far side, so the cat's body goes over it (the Mac app puts its effects layer behind the same way).
+    public static bool ToyBehind(Animator a) => a.act == Act.play && a.toyShow > 0.02f && Math.Sin(a.heading) > 0.1f;
+
+    [ThreadStatic] static Surface toyLayer;
+
+    /// Puts `layer` under `to` (both premultiplied): the cat keeps its pixels, the layer shows where `to` is see-through.
+    static unsafe void CompositeUnder(Surface to, Surface layer)
+    {
+        uint* d = (uint*)to.bits, l = (uint*)layer.bits;
+        for (int i = 0, n = to.w * to.h; i < n; i++)
+        {
+            uint c = d[i], a = c >> 24; if (a == 255) continue;
+            uint t = l[i]; if (t == 0) continue;
+            if (a == 0) { d[i] = t; continue; }
+            uint k = 255 - a;
+            uint b = (c & 255) + (t & 255) * k / 255, g = ((c >> 8) & 255) + ((t >> 8) & 255) * k / 255, r = ((c >> 16) & 255) + ((t >> 16) & 255) * k / 255;
+            d[i] = ((a + (t >> 24) * k / 255) << 24) | (r << 16) | (g << 8) | b;
+        }
     }
 
     public static Bitmap Image(Style s, Act act = Act.idle, float t = 0, float heading = -2.3f, float scale = 2, RectangleF? crop = null, float shadow = 1, bool bones = false, Func<Pose, Pose> tweak = null)
@@ -34,7 +63,7 @@ static class Still
             }
             else
             {
-                var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow);
+                var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow, a.wind);
                 Renderer.Shared.Draw(f, to, scale, r.X, r.Y);
                 using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, h, scale, r.X, r.Y); Effects.Draw(g, a, f, s, bones); }
             }
@@ -113,6 +142,45 @@ static class Still
             for (int k = 0; k < B.Length; k++) Put(Image(B[k], k < 8 ? Act.idle : Act.sit, scale: 1), k % 8, 10 + k / 8);
             for (int k = 0; k < 4; k++) Put(Image(B[k + 6], Act.walk, 0.2f, -0.6f, 1), 4 + k, 11);
             for (int k = 0; k < 8; k++) Put(Image(B[k + 2], new[] { Act.sit, Act.sleep, Act.meow, Act.run }[k % 4], k % 4 == 2 ? 0.3f : 1.5f, scale: 1, bones: k == 7), k, 12);
+            sheet.Save(path, ImageFormat.Png);
+        }
+    }
+
+    /// Test sheet: every hero running, turning, tapping and resting, on light and dark.
+    public static void Heroes(string path)
+    {
+        var list = Style.Builtins.Where(x => x.power != Power.none).ToArray(); int W = 1560, H = 260 * list.Length; float k = 0.9f;
+        using (var sheet = new Bitmap(W, H, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(sheet))
+        {
+            for (int n = 0; n < list.Length; n++)
+            {
+                var s = list[n]; int y0 = 260 * n;
+                using (var light = new SolidBrush(Style.Rgb("F4F4F2"))) g.FillRectangle(light, 0, y0, 1040, 260);
+                using (var dark = new SolidBrush(Style.Rgb("23252B"))) g.FillRectangle(dark, 1040, y0, 520, 260);
+                for (int col = 0; col < 3; col++)
+                {
+                    var f = new Follower(); var p = new Powers(); f.size = k; f.jump(new P2(60, 90)); double dt = 1 / 60.0; int end = col == 1 ? 70 : 34;
+                    for (int i = 0; i < end; i++)
+                    {
+                        var m = new MouseSample();
+                        m.p = col == 1 ? new P2(260, 90) : new P2(60 + i * 12.5, 95 + 45 * Math.Sin(i * 0.12));
+                        if (col == 1) { m.leftClicks = i == 60 ? 1 : 0; if (i == 0) f.jump(new P2(230, 90)); }
+                        f.step(dt, m); double h = f.anim.heading;
+                        p.Step(dt, s.power, s, f.pos, k, f.anim.act, f.cue, new P2(f.pos.x + Math.Cos(h) * 33 * k, f.pos.y + Math.Sin(h) * 14 * k));
+                    }
+                    using (var sp = new Surface(520, 260))
+                    {
+                        Renderer.Shared.DrawSparks(sp, p.Sparks(s, k), 0, 0, 520, 260);
+                        g.DrawImage(sp.bmp, new Rectangle(col * 520, y0, 520, 260));
+                    }
+                    var a = f.anim; var r = Rig.Build(a.pose, s, a.heading, a.eyes, -1, a.time, 1, a.wind);
+                    using (var cs = new Surface((int)(240 * k), (int)(220 * k)))
+                    {
+                        Renderer.Shared.Draw(r, cs, k, 0, 0);
+                        g.DrawImage(cs.bmp, new RectangleF(col * 520 + (float)(f.pos.x - 120 * k), y0 + 260 - (float)(f.pos.y - 58 * k + 220 * k), 240 * k, 220 * k));
+                    }
+                }
+            }
             sheet.Save(path, ImageFormat.Png);
         }
     }

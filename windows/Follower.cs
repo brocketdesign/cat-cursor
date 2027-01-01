@@ -23,6 +23,7 @@ sealed class Follower
     public P2 pos = new P2(400, 400);
     public double size = 1;             // points per rig unit
     public bool allowSleep = true;
+    public double capSpeed;             // rig units per second ceiling on the way home; 0 = no ceiling
     public Plaything toy = Plaything.none;      // what it plays with when nothing happens
     public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
     public double shrink = 1, idle, gap;
@@ -69,6 +70,7 @@ sealed class Follower
         }
         // Settle facing the viewer, so the body never hides what the pointer is on for long.
         else if (idle > 0.35 && !m.left && act != Act.fall && act != Act.purr) wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
+        if (capSpeed > 0 && dist > 20 * k) wanted = (float)Math.Atan2(to.y / 0.62, to.x);     // walking home: face where it is going
         bool locked = (act == Act.fall || act == Act.purr) && !anim.finished;
         if (!locked)
         {
@@ -88,7 +90,10 @@ sealed class Follower
         if (pullIn > 0)
         {
             double f = (1 - Math.Exp(-(m.left ? 22.0 : 11.0) * dt)) * pullIn;
-            pos.x += ex * f; pos.y += ey * f; speed = err * f / dt;
+            double step = err * f;
+            if (capSpeed > 0 && step > capSpeed * k * dt) step = capSpeed * k * dt;     // a stroll home instead of a dash
+            if (err > 1e-9) { pos.x += ex / err * step; pos.y += ey / err * step; }
+            speed = err > 1e-9 ? step / dt : 0;
         }
         double unit = speed / k;        // rig units per second
         double push = (unit - velocity) * (1 - Math.Exp(-9 * dt)); velocity += push;
@@ -133,7 +138,9 @@ sealed class Follower
         else if (idle > 6) { if (idle > nextStretch) { nextStretch = idle + random(14, 24); anim.play(Act.stretch, true); } else anim.play(Act.sit); }
         else anim.play(Act.idle);
 
-        anim.gait = anim.act == Act.run ? (float)Math.Min(3.4, Math.Max(2, unit / 120)) : (float)Math.Min(2.6, Math.Max(1.1, unit / 55));
+        // Drag keeps the walk stride, so scale its cadence like the walk's and let it reach the run's ceiling; no floor, so a held-still button stops the legs.
+        anim.gait = anim.act == Act.run ? (float)Math.Min(3.4, Math.Max(2, unit / 120))
+            : anim.act == Act.drag ? (float)Math.Min(3.4, unit / 55) : (float)Math.Min(2.6, Math.Max(1.1, unit / 55));
         if (m.scroll != 0) anim.rollSpeed = clamp((float)Math.Abs(m.scroll) * 1.1f + 4, 4, 16) * (m.scroll > 0 ? -1 : 1);
         anim.step((float)dt);
     }

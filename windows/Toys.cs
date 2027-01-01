@@ -208,12 +208,12 @@ static class Toys
     public static void Sheet(string path)
     {
         const int cw = 200, chh = 184, cols = 18;
-        using (var o = new Bitmap(cw * 9, chh * 8, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(o))
+        using (var o = new Bitmap(cw * 9, chh * 16, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(o))
         {
             g.Clear(Style.Rgb("F4F4F2"));
-            for (int n = 0; n < 4; n++)
+            for (int n = 0; n < 8; n++)
             {
-                var a = new Animator { heading = n % 2 == 0 ? -2.35f : -0.8f, toys = Real[n] }; a.play(Act.play); var s = Style.Builtins[new[] { 1, 0, 8, 4 }[n]];
+                var a = new Animator { heading = n < 4 ? (n % 2 == 0 ? -2.35f : -0.8f) : (n % 2 == 0 ? 2.35f : 0.8f), toys = Real[n % 4] }; a.play(Act.play); var s = Style.Builtins[new[] { 1, 0, 8, 4 }[n % 4]];
                 for (int k = 0; k < cols; k++) { for (int i = 0; i < 21; i++) a.step(1 / 60f); using (var to = new Surface(cw, chh)) { Still.Live(to, a, s, cw / 240f); Native.GdiFlush(); g.DrawImage(to.bmp, k % 9 * cw, (n * 2 + k / 9) * chh); } }
             }
             o.Save(path, ImageFormat.Png);

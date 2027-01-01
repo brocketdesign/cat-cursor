@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using D = System.Drawing;
 
 static class Native
 {
@@ -28,6 +30,8 @@ static class Native
     [DllImport("user32.dll", SetLastError = true)] public static extern bool UpdateLayeredWindow(IntPtr h, IntPtr screen, ref POINT at, ref SIZE size, IntPtr src, ref POINT from, int key, ref BLEND b, int flags);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int ht, int flags);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool SetWindowDisplayAffinity(IntPtr h, uint affinity);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool GetWindowDisplayAffinity(IntPtr h, out uint affinity);
     [DllImport("user32.dll")] public static extern bool PeekMessage(out MSG m, IntPtr h, uint a, uint b, uint remove);
     [DllImport("user32.dll")] public static extern bool TranslateMessage(ref MSG m);
     [DllImport("user32.dll")] public static extern IntPtr DispatchMessage(ref MSG m);
@@ -71,11 +75,11 @@ static class Native
 enum Hearing { all, administrator, elsewhere }     // elsewhere: the permission, lock or sign-in screen
 static class Reach
 {
-    static readonly bool weAreAdministrator = Administrator(Native.GetCurrentProcess()); static uint lastPid; static bool lastAnswer;
+    static readonly bool weAreAdministrator = Administrator(Native.GetCurrentProcess()), uiAccess = UIAccess(Native.GetCurrentProcess()); static uint lastPid; static bool lastAnswer;
     public static Hearing Now()
     {
         var d = Native.OpenInputDesktop(0, false, 1); if (d == IntPtr.Zero) return Hearing.elsewhere; Native.CloseDesktop(d);
-        if (weAreAdministrator) return Hearing.all;
+        if (weAreAdministrator || uiAccess) return Hearing.all;      // UIAccess reads input for every integrity level, elevated apps included
         Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out uint pid); if (pid == 0) return Hearing.all;
         if (pid != lastPid)
         {
@@ -90,43 +94,155 @@ static class Reach
         if (!Native.OpenProcessToken(process, 8, out var t)) return true;
         try { return !Native.GetTokenInformation(t, 20, out int on, 4, out _) || on != 0; } finally { Native.CloseHandle(t); }
     }
+    /// A signed, installed (Program Files) UIAccess binary gets this from Windows even when it is not elevated.
+    static bool UIAccess(IntPtr process)
+    {
+        if (!Native.OpenProcessToken(process, 8, out var t)) return false;
+        try { return Native.GetTokenInformation(t, 26, out int on, 4, out _) && on != 0; } finally { Native.CloseHandle(t); }
+    }
 }
 
-/// Swaps Windows' arrow for a dot (or for nothing). Text, hand and resize pointers carry meaning, so those stay as they are.
+/// Swaps every Windows cursor for a cat-coloured one. The arrow is the dot the cat runs to; the
+/// others keep their shape (text beam, a paw for the hand, resize arrows, hourglass, crosshair...)
+/// drawn dark with a white rim, like the dot.
+/// so the pointer still says what it is standing on.
 static class SystemPointer
 {
-    static readonly uint[] Ids = { 32512, 32650 };      // the arrow, and the arrow with a spinner
+    // every OCR_* cursor: normal, ibeam, wait, cross, up, size, icon, sizenwse, sizenesw, sizewe, sizens, sizeall, no, hand, appstarting, help, pin, person
+    public static readonly uint[] Ids = { 32512, 32513, 32514, 32515, 32516, 32640, 32641, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651, 32671, 32672 };
     public static readonly IntPtr Arrow = Native.LoadCursor(IntPtr.Zero, (IntPtr)32512), Starting = Native.LoadCursor(IntPtr.Zero, (IntPtr)32650), Wait = Native.LoadCursor(IntPtr.Zero, (IntPtr)32514);
     static readonly object gate = new object(); static bool changed;
+    static readonly D.Color Dark = D.Color.FromArgb(64, 64, 64);
+    // The cat's own coat: fur fills the shape, its outline is the rim (same colours the sprite is drawn with).
+    static D.Color ink = Dark, rim = D.Color.White;
 
-    public static void Replace(bool dot, double scale)
+    public static void Replace(bool dot, double scale, Style look = null)
     {
         lock (gate)
         {
-            foreach (var id in Ids) { var c = Make(dot, scale); if (c != IntPtr.Zero && !Native.SetSystemCursor(c, id)) Native.DestroyIcon(c); }    // Windows takes over the cursor it is given
+            ink = look != null ? Style.Rgb(look.fur) : Dark;
+            rim = look != null ? Style.Rgb(look.outline) : D.Color.White;
+            foreach (var id in Ids) { var c = Make(id, dot, scale); if (c != IntPtr.Zero && !Native.SetSystemCursor(c, id)) Native.DestroyIcon(c); }    // Windows takes over the cursor it is given
             changed = true;
         }
     }
     public static void Restore(bool force = false) { lock (gate) { if (!changed && !force) return; Native.SystemParametersInfo(0x57, 0, IntPtr.Zero, 0); changed = false; } }   // reload the user's own set
 
-    static IntPtr Make(bool dot, double scale)
+    static IntPtr Make(uint id, bool dot, double scale)
     {
         int n = Math.Max(32, Native.GetSystemMetrics(13));
         using (var s = new Surface(n, n))
         {
             s.Clear();
-            if (dot) using (var g = System.Drawing.Graphics.FromImage(s.bmp))
-                {
-                    float r = 4.5f * (float)scale, m = n / 2f; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    g.FillEllipse(System.Drawing.Brushes.White, m - r, m - r, 2 * r, 2 * r); float q = r - 1.5f * (float)scale;
-                    using (var b = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(64, 64, 64))) g.FillEllipse(b, m - q, m - q, 2 * q, 2 * q);
-                }
+            if (dot) using (var g = D.Graphics.FromImage(s.bmp)) Draw(id, g, n, (float)scale);
             var pixels = new byte[n * n * 4]; Marshal.Copy(s.bits, pixels, 0, pixels.Length);
             int row = (n + 15) / 16 * 2; var mask = new byte[row * n]; for (int i = 0; i < mask.Length; i++) mask[i] = 255;
             var info = new Native.ICONINFO { x = n / 2, y = n / 2, mask = Native.CreateBitmap(n, n, 1, 1, mask), color = Native.CreateBitmap(n, n, 1, 32, pixels) };
             var c = Native.CreateIconIndirect(ref info); Native.DeleteObject(info.mask); Native.DeleteObject(info.color); return c;
         }
     }
+
+    static void Dot(D.Graphics g, int n, float scale)
+    {
+        float r = 4.5f * scale, m = n / 2f;
+        using (var wb = new D.SolidBrush(rim)) g.FillEllipse(wb, m - r, m - r, 2 * r, 2 * r);
+        float q = r - 1.25f * scale;
+        using (var b = new D.SolidBrush(ink)) g.FillEllipse(b, m - q, m - q, 2 * q, 2 * q);
+    }
+
+    static void Draw(uint id, D.Graphics g, int n, float scale)
+    {
+        g.SmoothingMode = D.Drawing2D.SmoothingMode.AntiAlias;
+        float u = n / 32f;
+        var parts = new List<D.Drawing2D.GraphicsPath>();     // solid silhouettes; the white rim is put around the union
+        D.PointF[] P(params float[] a) { var p = new D.PointF[a.Length / 2]; for (int i = 0; i < p.Length; i++) p[i] = new D.PointF(a[2 * i] * u, a[2 * i + 1] * u); return p; }
+        void Poly(params float[] a) { var p = new D.Drawing2D.GraphicsPath(); p.AddPolygon(P(a)); parts.Add(p); }
+        void Rect(float x, float y, float w, float h) { var p = new D.Drawing2D.GraphicsPath(); p.AddRectangle(new D.RectangleF(x * u, y * u, w * u, h * u)); parts.Add(p); }
+        void Disc(float cx, float cy, float rx, float ry) { var p = new D.Drawing2D.GraphicsPath(); p.AddEllipse((cx - rx) * u, (cy - ry) * u, 2 * rx * u, 2 * ry * u); parts.Add(p); }
+        void Arrow(float deg)
+        {
+            var p = new D.Drawing2D.GraphicsPath();
+            p.AddPolygon(P(5.5f, 16, 11, 10.3f, 11, 14.4f, 21, 14.4f, 21, 10.3f, 26.5f, 16, 21, 21.7f, 21, 17.6f, 11, 17.6f, 11, 21.7f));
+            if (deg != 0) using (var m = new D.Drawing2D.Matrix()) { m.RotateAt(deg, new D.PointF(16 * u, 16 * u)); p.Transform(m); }
+            parts.Add(p);
+        }
+        void TurnLast(float deg) { int i = parts.Count - 1; using (var m = new D.Drawing2D.Matrix()) { m.RotateAt(deg, new D.PointF(16 * u, 16 * u)); parts[i].Transform(m); } }
+        void MoveArm(float deg)
+        {
+            var p = new D.Drawing2D.GraphicsPath();
+            p.AddPolygon(P(16, 3.9f, 18.1f, 9.8f, 16.7f, 9.8f, 16.7f, 11.2f, 15.3f, 11.2f, 15.3f, 9.8f, 13.9f, 9.8f));
+            if (deg != 0) using (var m = new D.Drawing2D.Matrix()) { m.RotateAt(deg, new D.PointF(16 * u, 16 * u)); p.Transform(m); }
+            parts.Add(p);
+        }
+        bool dot = false;
+
+        switch (id)
+        {
+            case 32513:   // text beam
+                Rect(12.5f, 6.6f, 7, 1.8f); Rect(12.5f, 23.6f, 7, 1.8f); Rect(15.1f, 7.5f, 1.8f, 17); break;
+            case 32514:   // busy: hourglass
+                Poly(11.7f, 6.8f, 20.3f, 6.8f, 16, 16); Poly(11.7f, 25.2f, 20.3f, 25.2f, 16, 16); break;
+            case 32515:   // crosshair
+                Rect(7, 15.2f, 18, 1.6f); Rect(15.2f, 7, 1.6f, 18); break;
+            case 32516:   // up arrow
+                Poly(16, 4.5f, 21.2f, 13.5f, 17.3f, 13.5f, 17.3f, 27, 14.7f, 27, 14.7f, 13.5f, 10.8f, 13.5f); break;
+            case 32642:   // NW-SE resize
+                Arrow(45); break;
+            case 32643:   // NE-SW resize
+                Arrow(-45); break;
+            case 32644:   // left-right resize
+                Arrow(0); break;
+            case 32645:   // up-down resize
+                Arrow(90); break;
+            case 32646:   // move: four arrows, open in the middle
+                MoveArm(0); MoveArm(90); MoveArm(180); MoveArm(270); break;
+            case 32648:   // not allowed
+                {
+                    var ring = new D.Drawing2D.GraphicsPath(D.Drawing2D.FillMode.Alternate);
+                    ring.AddEllipse(8f * u, 8f * u, 16f * u, 16f * u); ring.AddEllipse(10.2f * u, 10.2f * u, 11.6f * u, 11.6f * u);
+                    parts.Add(ring);
+                    Rect(9.8f, 15.25f, 12.4f, 1.5f); TurnLast(45);
+                    break;
+                }
+            case 32649:   // hand -> a paw
+                Disc(8.4f, 12.6f, 1.3f, 1.3f); Disc(13.2f, 8.6f, 1.4f, 1.4f); Disc(18.8f, 8.6f, 1.4f, 1.4f); Disc(23.6f, 12.6f, 1.3f, 1.3f);
+                Disc(16, 21.5f, 4.4f, 3.5f); break;
+            case 32650:   // working in background: dot + small hourglass
+                dot = true; Poly(22.4f, 4.6f, 27.6f, 4.6f, 25, 9.2f); Poly(22.4f, 14f, 27.6f, 14f, 25, 9.2f); break;
+            case 32651:   // help: dot + question mark
+                dot = true;
+                using (var gp = new D.Drawing2D.GraphicsPath()) using (var fam = new D.FontFamily("Segoe UI"))
+                {
+                    gp.AddString("?", fam, (int)D.FontStyle.Regular, 14f * u, new D.PointF(21.8f * u, -0.2f * u), D.StringFormat.GenericTypographic);
+                    parts.Add((D.Drawing2D.GraphicsPath)gp.Clone());
+                }
+                break;
+            case 32671:   // location: a pin
+                Disc(16, 11.4f, 4.5f, 4.5f); Poly(14, 15.2f, 18, 15.2f, 16, 27); break;
+            case 32672:   // person
+                {
+                    Disc(16, 10.2f, 3.6f, 3.6f);
+                    var bp = new D.Drawing2D.GraphicsPath(); bp.AddArc(9.25f * u, 17.8f * u, 13.5f * u, 12.5f * u, 180, 180); bp.CloseFigure(); parts.Add(bp);
+                    break;
+                }
+            default:      // arrow (and anything unknown): the dot
+                dot = true; break;
+        }
+
+        if (dot) Dot(g, n, scale);
+        if (parts.Count > 0)
+        {
+            // White first over every part (fill + a pen for the rim), dark on top: the rim stays outside only.
+            // Both pens use round joins so the corners of the shapes are rounded.
+            float round = 1.4f * u;
+            using (var wb = new D.SolidBrush(rim)) using (var wp = new D.Pen(rim, 2.5f * u + round) { LineJoin = D.Drawing2D.LineJoin.Round })
+                foreach (var p in parts) { g.FillPath(wb, p); g.DrawPath(wp, p); }
+            using (var db = new D.SolidBrush(ink)) using (var dp = new D.Pen(ink, round) { LineJoin = D.Drawing2D.LineJoin.Round })
+                foreach (var p in parts) { g.FillPath(db, p); g.DrawPath(dp, p); }
+            foreach (var p in parts) p.Dispose();
+        }
+    }
+
     /// What the arrow looks like right now, as a number. For the tests.
     public static unsafe long Fingerprint()
     {
