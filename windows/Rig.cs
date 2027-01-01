@@ -179,7 +179,7 @@ sealed class Rig
         o.u.fur = fur; o.u.fur2 = Style.Vec(s.fur2); o.u.eye = Style.Vec(s.eye); o.u.pupil = Style.Vec(s.pupil);
         o.u.outline = Style.Vec(s.outline); o.u.inner = Style.Vec(s.inner); o.u.acc = Style.Vec(s.accessoryColor);
         o.u.line = new V4(Line(fur.x), Line(fur.y), Line(fur.z), 1);
-        o.u.p1 = new V4((int)s.pattern, 3.4f * s.outlineWidth, (int)eyes, pose.eyeOpen);
+        o.u.p1 = new V4((int)s.Coat, 3.4f * s.outlineWidth, (int)eyes, pose.eyeOpen);
         o.u.p2 = new V4(pose.mouth, spinner, s.nose ? 1 : 0, s.eyeSize);
         o.u.p3 = new V4(0.17f * shadow, s.pupilSize, (int)s.animal, 0);
         o.u.view.z = o.prims.Count; o.u.view.w = time;

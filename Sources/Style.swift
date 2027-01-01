@@ -18,7 +18,8 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
 }
 
 enum Pattern: Int, Codable, CaseIterable, Identifiable {
-    case solid, tabby, tuxedo, patches, points, spots, suit, hood
+    case solid, tabby, tuxedo, patches, points, spots, lihua = 8, suit = 6, hood
+    var isSuit: Bool { self == .suit || self == .hood }
     var id: Int { rawValue }
     var label: String { L("pattern.\(self)") }
 }
@@ -34,7 +35,16 @@ struct Style: Codable, Identifiable, Equatable {
     var id = UUID().uuidString
     var name = "Midnight"
     var animal = Animal.cat
+    // Store the base pattern separately so older apps still open the whole style library.
     var pattern = Pattern.solid
+    var tabbyVariant: String? = nil
+    var coat: Pattern {
+        get { pattern == .tabby && tabbyVariant == "lihua" ? .lihua : pattern }
+        set {
+            pattern = newValue == .lihua ? .tabby : newValue
+            tabbyVariant = newValue == .lihua ? "lihua" : nil
+        }
+    }
     var fur = "050505"
     var fur2 = "2A2A2A"
     var eye = "E5B437"
@@ -72,6 +82,7 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "puppy", name: "Puppy", animal: .dog, pattern: .patches, fur: "FFF4E2", fur2: "A86A3D", eye: "2A1B12", pupil: "1B110B", pupilSize: 0.9, outline: "CDB79C", inner: "A86A3D", nose: true, accessory: .collar, accessoryColor: "3E8EDE", word: "WOOF!"),
         Style(id: "santa", name: "Santa Paws", fur: "050505", accessory: .santa),
         Style(id: "frog", name: "Emoji", animal: .picture, word: "RIBBIT!", emoji: "🐸"),
+        Style(id: "lihua", name: "Lihua", pattern: .tabby, tabbyVariant: "lihua", fur: "71614F", fur2: "221E1B", eye: "B4C580", pupil: "171715", pupilSize: 0.68, eyeSize: 1.04, inner: "938481", nose: true, ears: 1.06),
         // Heroes: fur2 is the suit, accessoryColor the cape and boots, accent the power.
         Style(id: "voltpaw", name: "Voltpaw", animal: .cat, pattern: .hood, fur: "FFD9A0", fur2: "4B2A9B", eye: "FFFFFF", pupil: "1B1036", pupilSize: 0.72, inner: "FFC83D", nose: true, accent: "27C4F5", accessory: .cape, accessoryColor: "FFC21F", word: "ZAP!", hero: .lightning),
         Style(id: "emberfox", name: "Emberfox", animal: .fox, pattern: .suit, fur: "E2642B", fur2: "2C2A33", eye: "FFFFFF", pupil: "1A0E0A", pupilSize: 0.75, eyeSize: 0.95, inner: "3A2019", nose: true, accent: "FF7A1A", accessory: .cape, accessoryColor: "E8352B", ears: 1.05, tail: 1.05, fluff: 2.6, word: "FWOOSH!", hero: .fire),
@@ -93,7 +104,7 @@ struct Style: Codable, Identifiable, Equatable {
         s.name = L("surprise.names").split { ",，、".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.randomElement() ?? "Biscuit"
         s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog].randomElement()!
         s.word = s.animal.word
-        s.pattern = Pattern.allCases.filter { $0.rawValue < 6 }.randomElement()!
+        s.coat = Pattern.allCases.filter { !$0.isSuit }.randomElement()!
         let h = CGFloat.random(in: 0...1), dark = Bool.random()
         s.fur = hex(h, .random(in: 0.15...0.7), dark ? .random(in: 0.1...0.35) : .random(in: 0.75...1))
         s.fur2 = hex(h + .random(in: -0.08...0.08), .random(in: 0.2...0.7), dark ? .random(in: 0.6...1) : .random(in: 0.3...0.6))

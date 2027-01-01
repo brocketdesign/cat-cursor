@@ -86,6 +86,12 @@ enum SelfTest {
             check("editing a built-in makes one copy", a.custom.count == 1 && a.current.name == "Blue" && Style.builtins[1].fur == "F08C2E")
             a.save(); let b = Model(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)
             b.remove(b.current); check("delete falls back to Midnight", b.custom.isEmpty && b.current.id == "midnight")
+            b.selected = "lihua"
+            check("Lihua has its own coat", b.current.id == "lihua" && b.current.isBuiltin && b.current.animal == .cat && b.current.coat == .lihua)
+            var copy = b.current
+            check("Lihua saves as a tabby for older apps", copy.pattern == .tabby && (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(copy)))?.coat == .lihua)
+            copy.coat = .tabby
+            check("ordinary tabby clears Lihua markings", copy.coat == .tabby && copy.tabbyVariant == nil)
         }
         if let en = Lang.english {     // only inside the finished app, where the language files are
             let ids = Lang.all.filter { $0.file == nil }.map(\.id); check("ships five languages", Set(ids).isSuperset(of: ["en", "zh-Hans", "fr", "ja", "es"]), "\(ids)")
@@ -190,7 +196,9 @@ enum SelfTest {
             } }
             m.selected = "frog"; shot(Studio(model: m, tab: 2), "\(l.id)-emoji", CGSize(width: 940, height: 730))
             for (k, id) in [(Look.yarn, "marmalade"), (.parts, "midnight")] { m.look = k; m.selected = id; shot(LanguagePicker(model: m) {}, "\(l.id)-picker-\(k.rawValue)"); shot(CatMenu(model: m, yarnOut: false, throwYarn: {}, customize: {}, quit: {}), "\(l.id)-menu-\(k.rawValue)") }
-            for s in [Style.builtins[0], Style.builtins[12], Style.builtins[17]] { if let i = Still.image(s, act: .meow, t: 0.5, scale: 2) { Still.png(i, "\(dir)/\(l.id)-says-\(s.id).png") } }
+            for s in Style.builtins where ["midnight", "lihua", "voltpaw", "novahound"].contains(s.id) {
+                if let i = Still.image(s, act: .meow, t: 0.5, scale: 2) { Still.png(i, "\(dir)/\(l.id)-says-\(s.id).png") }
+            }
         }
         (m.language, m.selected, m.look) = was
     }

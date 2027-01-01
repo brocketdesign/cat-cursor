@@ -60,6 +60,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float3 hv = float3(hq, sqrt(max(hh, 0.0)));
     float f = dot(hv, vF), l = dot(hv, vL), uu = dot(hv, vU);
     bool isHead = part == 2 || part == 12;
+    bool suit = pat == 6 || pat == 7;
 
     float3 col = u.fur.rgb; float m = 0;
     if (part <= 9 || part == 12) {
@@ -73,6 +74,45 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
                 for (int k = -1; k <= 1; k++) { float len = k == 0 ? .30 : .42; m = max(m, (1 - smoothstep(.03, .065, abs(l - k * .2))) * smoothstep(len, len + .08, uu)); }
                 if (abs(l) > .72) m = max(m, 1 - smoothstep(.03, .06, min(abs(uu - .02), abs(uu + .24))));
                 (void)a;
+            }
+        } else if (pat == 8) {  // Lihua
+            if (part == 2 && hh > 0 && f > 0) {
+                // Three tapered stripes follow the crown, with shorter strokes above the eyes.
+                float2 face = float2(abs(l), uu);
+                float edge = aa / u.headC.w;
+                float bend = max(uu - .44, 0.0);
+                float centre = cone(face, float2(0, .34), float2(0, .96), .012, .10);
+                float side = cone(face - float2(.52 * bend * bend, 0), float2(.19, .46), float2(.26, .94), .012, .085);
+                float brow = .84 * cover(min(centre, side), edge);
+                float cheek = min(cone(face, float2(.60, .02), float2(.96, .22), .065, .018),
+                                  cone(face, float2(.47, -.30), float2(.94, -.10), .018, .066));
+                m = max(brow, cover(cheek, edge));
+                float chin = length((face - float2(.13, -.435)) / float2(.255, .215));
+                col = mix(col, float3(1, .95, .85), .78 * cover((chin - 1) * .215, edge));
+            } else if (part == 0 || part == 1) {
+                // Feather the tan into the base coat near the chest and belly edges.
+                float belly = 1 - smoothstep(-.88, .18, dorsal);
+                if (part == 1) belly = 1 - smoothstep(-.80, .50, dorsal);
+                float tanAmount = .30 * belly * smoothstep(.12, .90, nrm.z);
+                col = mix(col, float3(.97, .78, .55), tanAmount);
+                if (part == 0) {
+                    // Project along the torso in 3D so the ribs also wrap around the hips.
+                    float3 axis = w.b.xyz - w.a.xyz;
+                    float along = T + dot(nrm, axis) * mix(w.a.w, w.b.w, T) / max(dot(axis, axis), .001);
+                    float arc = along * 3.4 + .40 * (1 - dorsal) * (1 - dorsal);
+                    // Vary each stripe by its index so the markings stay fixed during motion.
+                    float stripe = floor(arc);
+                    float rib = abs(arc - stripe - .5 - .09 * sin(stripe * 2.3));
+                    float height = dorsal + .16 * sin(stripe * 2.7 + .8);
+                    float width = .035 + .14 * smoothstep(-.32, .88, height);
+                    float bars = (1 - smoothstep(width - .035, width + .035, rib)) * smoothstep(-.34, .32, height);
+                    m = max(.92 * smoothstep(.76, .93, dorsal), bars);
+                }
+            } else if (part >= 3 && part <= 6) {
+                float band = T + .04 * dorsal;
+                m = 1 - smoothstep(.045, .08, min(abs(band - .29), abs(band - .65)));
+            } else if (part == 9) {
+                m = max(smoothstep(.23, .33, abs(fract(T * 4.5) - .5)), smoothstep(.85, .88, T));
             }
         } else if (pat == 2) {
             if (part == 0) m = smoothstep(.12, .2, -dorsal - .1);
@@ -100,7 +140,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             m = r > .3 ? 1 - smoothstep(.2, .28, length(o - (r - .5) * .3)) : 0;
             if (part == 2 && f > .3 && uu < .25) m = 0;
             if (part == 7) m = 0;
-        } else if (pat >= 6) {                                                 // hero suit
+        } else if (suit) {                                                     // hero suit
             if (part <= 1 || (part >= 3 && part <= 7)) m = 1;
             if (part == 2 && hh > 0 && f > 0) {
                 float se = aa / u.headC.w;
@@ -111,11 +151,11 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             if (part == 8 && pat == 7) m = 1;
         }
         col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
-        if (pat >= 6) {                                                        // boots and belt in the cape's colour
+        if (suit) {                                                            // boots and belt in the cape's colour
             float ac = part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
             col = mix(col, u.acc.rgb, ac);
         }
-        if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;                       // fox socks
+        if (u.p3.z == 1 && part == 7 && !suit) col = u.inner.rgb;                       // fox socks
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
