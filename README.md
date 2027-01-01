@@ -73,7 +73,7 @@ The settings come in two designs, red yarn and golden cat parts. Switch between 
 
 ## Your own pet
 
-[![Your pet, as your cursor](https://brocketdesign.github.io/games/pet-cursor/share.png)](https://brocketdesign.github.io/games/pet-cursor/)
+[![Your pet, as your cursor](https://brocketdesign.github.io/games/pet-cursor/share.jpg)](https://brocketdesign.github.io/games/pet-cursor/)
 
 The [pet maker](https://brocketdesign.github.io/games/pet-cursor/) turns a photo of your pet into a picture for Cat Cursor. Draw it with an AI app you already use, or on the page with your own [CometAPI](https://www.cometapi.com/?ref=eric-ai) account (affiliate link: if you add credit there, I earn a commission, which helps pay for this free app).
 
