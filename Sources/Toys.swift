@@ -36,44 +36,47 @@ enum Plaything: String, CaseIterable, Identifiable {
 
     /// The pose that goes with the toy.
     func pose(_ p: inout Pose, _ t: Float) {
-        let y = spot(t).p.y, z = spot(t).p.z
-        p.tailBase = V3(-13, 0, -4); p.tailUp = 0.35; p.tailCurl = 0.1; p.tailSide = sin(t * 5) * 0.6; p.tailSideCurl = sin(t * 5 - 0.9) * 0.12
+        let y = spot(t).p.y, z = spot(t).p.z, floor = Pose.floor
+        var root = V3(-13, 0, -4), up: Float = 0.35, curl: Float = 0.1, side = sin(t * 5) * 0.6
         switch self {
         case .mouse:
             let u = fmod(t, 5.6)
-            p.tailBase = V3(-11, 0, 5); p.tailUp = 1
+            root = V3(-13, 0, 3); up = 1
             if u < 2.8 {                                        // low in front, back end wiggling
                 let w: Float = u > 1.7 ? 1 : 0.3
-                p.hip = V3(-15, sin(t * 17) * 2.6 * w, 33); p.chest = V3(9, 0, 20); p.head = V3(20, y * 0.22, 35); p.headPitch = -0.12; p.headYaw = y * 0.034
-                p.fl = V3(25, 6, 5); p.fr = V3(25, -6, 5); p.tailSide = sin(t * 9) * 0.5
+                p.hip = V3(-18, sin(t * 17) * 2.6 * w, 34); p.chest = V3(11, 0, 20); p.head = V3(21, y * 0.22, 39); p.headPitch = -0.12; p.headYaw = y * 0.034
+                p.fl = V3(26, 7.5, floor); p.fr = V3(26, -7.5, floor); side = sin(t * 9) * 0.5
             } else if u < 3.1 {                                 // jump
                 p.lift = 15 * sin((u - 2.8) / 0.3 * .pi); p.squash = 0.07
-                p.hip = V3(-10, 0, 35); p.chest = V3(15, 0, 33); p.head = V3(28, 0, 49); p.headPitch = -0.25; p.fl = V3(36, 6, 20); p.fr = V3(36, -6, 20)
+                p.hip = V3(-15, 0, 34); p.chest = V3(18, 0, 32); p.head = V3(29, 0, 54); p.headPitch = -0.25; p.fl = V3(36, 7, 20); p.fr = V3(36, -7, 20); p.flToes = -0.2; p.frToes = -0.2
             } else if u < 4.6 {                                 // got it
                 let b = sin(t * 12) * 1.3
-                p.hip = V3(-13, 0, 36); p.chest = V3(15, 0, 21); p.head = V3(25, 0, 38 + b); p.headPitch = -0.3 + b * 0.04; p.headRoll = sin(t * 6) * 0.12
-                p.fl = V3(42, 6, 7); p.fr = V3(42, -6, 7); p.squash = u < 3.25 ? -0.1 : 0; p.tailSide = sin(t * 11) * 0.5
+                p.hip = V3(-18, 0, 36); p.chest = V3(15, 0, 20); p.head = V3(25.5, 0, 39 + b); p.headPitch = -0.3 + b * 0.04; p.headRoll = sin(t * 6) * 0.12
+                p.fl = V3(41, 6.5, 7); p.fr = V3(41, -6.5, 7); p.squash = u < 3.25 ? -0.1 : 0; side = sin(t * 11) * 0.5
             } else {                                            // let it go
-                p.hip = V3(-14, 0, 28); p.chest = V3(6, 0, 29); p.head = V3(17, 0, 51); p.headRoll = 0.2; p.headPitch = -0.1; p.fl = V3(24, 7, 5); p.fr = V3(20, -7, 5)
+                p.hip = V3(-17, 0, 29); p.chest = V3(12, 0, 30); p.head = V3(21, 0, 54); p.headRoll = 0.2; p.headPitch = -0.1; p.fl = V3(24, 8.5, floor); p.fr = V3(20, -8.5, floor)
             }
         case .feather:
             let c = t / 0.7, q = frac(c), jump = Int(c) % 4 == 3, left = y > 0
-            p.hip = V3(-9, 0, 18); p.chest = V3(3, 0, 38); p.head = V3(9, y * 0.18, 63); p.hipR = 18; p.chestR = 14
-            p.fl = V3(13, 6, 5); p.fr = V3(13, -6, 5); p.hl = V3(3, 11, 5); p.hr = V3(3, -11, 5); p.headYaw = y * 0.03; p.headPitch = 0.1 + (z - 47) * 0.02; p.headRoll = y * 0.01
+            p.hip = V3(-7, 0, 16); p.chest = V3(3.5, 0, 38); p.head = V3(10, y * 0.18, 67); p.hipR = 1.41; p.midR = 1.28; p.chestR = 1.13; p.bib = 0.4
+            p.fl = V3(18, 8, floor); p.fr = V3(18, -8, floor); p.hl = V3(8, 17.5, floor); p.hr = V3(8, -17.5, floor); p.headYaw = y * 0.03; p.headPitch = 0.1 + (z - 47) * 0.02; p.headRoll = y * 0.01
             if jump, q < 0.6 {
-                let k = sin(q / 0.6 * .pi); p.lift = 9 * k; p.hip.z += 8 * k; p.squash = 0.06 * k; p.fl = V3(31, y + 5, z - 8); p.fr = V3(31, y - 5, z - 8)
-            } else if q < 0.45 { let to = V3(30, y, z - 6 + 6 * cos(q / 0.45 * .pi)); if left { p.fl = to } else { p.fr = to } }
-            else { let up = V3(23, left ? 8 : -8, 27); if left { p.fl = up } else { p.fr = up } }
+                let k = sin(q / 0.6 * .pi); p.lift = 9 * k; p.hip.z += 8 * k; p.squash = 0.06 * k; p.fl = V3(31, y + 5, z - 8); p.fr = V3(31, y - 5, z - 8); p.flToes = 0.6; p.frToes = 0.6
+            } else {
+                let hit = q < 0.45, to = hit ? V3(30, y, z - 6 + 6 * cos(q / 0.45 * .pi)) : V3(23, left ? 8 : -8, 27), toes: Float = hit ? 0.5 : -0.5
+                if left { p.fl = to; p.flToes = toes } else { p.fr = to; p.frToes = toes }
+            }
         case .fish:
             let u = fmod(t, 6.4)
             if u < 2.1 {
                 let q = frac(u / 0.7), left = Int(u / 0.7) % 2 == 0
                 crouch(&p); p.head.z += (z - 6) * 0.35; p.headPitch = -0.3 + (z - 6) * 0.025
-                let paw = q < 0.25 ? V3(38, left ? 3 : -3, 9) : V3(28, left ? 7 : -7, 5 + 14 * smooth((q - 0.6) / 0.3)); if left { p.fl = paw } else { p.fr = paw }
+                let paw = q < 0.25 ? V3(38, left ? 3 : -3, 9) : V3(28, left ? 7 : -7, floor + 14 * smooth((q - 0.6) / 0.3)); if left { p.fl = paw } else { p.fr = paw }
             } else if u < 5.4 {                                 // on its back, hugging and kicking
                 let k = sin(t * 15) * 6
-                p.rollX = .pi * 0.92; p.lift = 2; p.hip = V3(-16, 0, 33); p.chest = V3(12, 0, 34); p.head = V3(31, 0, 33); p.headPitch = -0.6; p.headYaw = 0.3
-                p.fl = V3(13, 9, -4); p.fr = V3(13, -9, -4); p.hl = V3(-15 + k, 7, -2); p.hr = V3(-15 - k, -7, -2); p.tailUp = 0; p.tailCurl = 0.03; p.tailBase = V3(-13, 0, 0)
+                p.rollX = .pi * 0.92; p.lift = 2; p.hip = V3(-18, 0, 33); p.chest = V3(13, 0, 34); p.head = V3(32, 0, 32); p.headPitch = -0.6; p.headYaw = 0.3
+                p.fl = V3(10, 9, -1); p.fr = V3(10, -9, -1); p.hl = V3(-15 + k, 8, 3); p.hr = V3(-15 - k, -8, 3); p.flToes = -0.7; p.frToes = -0.7; p.hlToes = -0.9; p.hrToes = -0.9
+                root = V3(-14, 0, 0); up = 0; curl = 0.03
             } else { crouch(&p) }
         default:
             let (a, q, high) = Self.bat(t)
@@ -81,19 +84,20 @@ enum Plaything: String, CaseIterable, Identifiable {
             if high { p.head.z += (z - 8) * 0.3; p.headPitch += (z - 8) * 0.022 }
             let hit = V3(36, a * (12 - 10 * min(1, q / 0.25)), 11), wait = V3(30, -a * 13, 7 + 11 * smooth((q - 0.45) / 0.3))
             if q < 0.35 { if a > 0 { p.fl = hit } else { p.fr = hit } }
-            if q > 0.45 { if a > 0 { p.fr = wait } else { p.fl = wait } }
+            if q > 0.45 { if a > 0 { p.fr = wait; p.frToes = -0.4 } else { p.fl = wait; p.flToes = -0.4 } }
         }
+        p.tail(root, up: up, curl: curl, side: side, bend: sin(t * 5 - 0.9) * 0.12)
     }
     private func crouch(_ p: inout Pose) {
-        p.hip = V3(-11, 0, 18); p.chest = V3(6, 0, 30); p.head = V3(17, 0, 50); p.hipR = 18; p.chestR = 14; p.headPitch = -0.22
-        p.fl = V3(19, 7, 5); p.fr = V3(19, -7, 5); p.hl = V3(-1, 11, 5); p.hr = V3(-1, -11, 5)
+        p.hip = V3(-11, 0, 17); p.chest = V3(6, 0, 30); p.head = V3(18, 0, 54); p.hipR = 1.35; p.midR = 1.24; p.chestR = 1.1; p.bib = 0.6; p.headPitch = -0.22
+        p.fl = V3(19, 8, Pose.floor); p.fr = V3(19, -8, Pose.floor); p.hl = V3(1, 16, Pose.floor); p.hr = V3(1, -16, Pose.floor)
     }
     func happy(_ t: Float) -> Bool { switch self { case .mouse: let u = fmod(t, 5.6); return u > 3.2 && u < 4.6; case .fish: let u = fmod(t, 6.4); return u > 2.6 && u < 5.3; default: return false } }
 
     // ---- drawings
     static func draw(_ c: CGContext, _ a: Animator) {
         let s = a.toy.spot(a.toyTime), h = a.heading, k = CGFloat(a.toyShow)
-        func on(_ v: V3) -> CGPoint { CGPoint(x: 120 + CGFloat(v.x * cos(h) - v.y * sin(h)), y: 58 + CGFloat((v.x * sin(h) + v.y * cos(h)) * 0.42 + v.z * 0.9075)) }
+        func on(_ v: V3) -> CGPoint { CGPoint(x: 120 + CGFloat(v.x * cos(h) - v.y * sin(h)), y: 58 + CGFloat((v.x * sin(h) + v.y * cos(h)) * camS + v.z * camC)) }
         let p = on(s.p), low = on(V3(s.p.x, s.p.y, 0)), far = max(0.4, 1 - CGFloat(s.p.z) / 90)
         c.saveGState(); c.setFillColor(NSColor(white: 0, alpha: 0.15 * k * far).cgColor); let w: CGFloat = a.toy == .fish ? 26 : 19; c.fillEllipse(in: CGRect(x: low.x - w / 2 * far + 2, y: low.y - 4, width: w * far, height: 6.5 * far)); c.restoreGState()
         if a.toy == .feather {                                  // the string goes up and fades

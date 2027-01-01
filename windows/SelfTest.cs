@@ -21,23 +21,63 @@ static class SelfTest
     public static bool Logic(string path)
     {
         var f = Fresh(); Check("settles to idle", f.anim.act == Act.idle, f.anim.act);
-        var paw = Rig.ProjectGround(M.cos(f.anim.heading) * 33, M.sin(f.anim.heading) * 33);
-        Check("paws rest on the pointer", M.hypot(f.pos.x + paw.x * 0.72 - 500, f.pos.y + paw.y * 0.72 - 501) < 2);
+        var paw = Follower.Paw(f.anim.heading, 0.72);
+        Check("paws rest on the pointer", M.hypot(f.pos.x + paw.x - 500, f.pos.y + paw.y - 501) < 2);
         foreach (var (n, x, y) in new[] { ("right", 900.0, 500.0), ("left", 100, 500), ("up", 500, 900), ("down", 500, 100) }) { f = Fresh(); var r = Go(0.6, f, (t, i) => At(x, y)); Check("runs " + n, r.Contains(Act.run)); Check("catches up " + n, M.hypot(f.pos.x - x, f.pos.y - y) < 45, f.gap); }
         foreach (var (n, a) in new[] { ("right", 0f), ("left", M.PI), ("up", M.PI / 2), ("down", -M.PI / 2) }) foreach (var v in new[] { 60.0, 150, 400 })
-            { f = Fresh(); Go(1, f, (t, i) => At(500 + Math.Cos(a) * v * t, 500 + Math.Sin(a) * v * t)); Check($"faces {n} when going {n} at {v}", M.abs(M.wrapAngle(f.anim.heading - a)) < 0.3f, f.anim.heading); }
+            { f = Fresh(); Go(v < 100 ? 2 : 1, f, (t, i) => At(500 + Math.Cos(a) * v * t, 500 + Math.Sin(a) * v * t)); Check($"faces {n} when going {n} at {v}", M.abs(M.wrapAngle(f.anim.heading - a)) < 0.3f, f.anim.heading); }
+        f = Fresh(); double late = 0; float rear = -1;
+        for (int i = 1; i <= 40; i++) { double x = 500 - i * 15; f.step(1 / 60.0, At(x, 500)); var q = Follower.Paw(f.anim.heading, 0.72); if (i > 15) late = Math.Max(late, M.hypot(f.pos.x + q.x - x, f.pos.y + q.y - 501)); }
+        Check("its paws keep up with a fast pointer", late < 25, late);
+        for (int i = 1; i <= 40; i++) { f.step(1 / 60.0, At(-100 + i * 15, 500)); rear = M.max(rear, M.sin(f.anim.heading)); }
+        Check("turns about with its face in view", rear < 0.35f && M.abs(f.anim.heading) < 0.8f, $"{rear} {f.anim.heading}");
         f = Fresh(); float worst = 0; Go(20, f, (t, i) =>
         {
             var m = At(500 + 380 * Math.Sin(t * 3.1) * Math.Cos(t * 1.7), 500 + 300 * Math.Sin(t * 2.3)); m.leftClicks = i % 47 == 0 ? 1 : 0; m.scroll = i % 200 < 30 ? 6 : 0;
             var p = f.anim.pose; worst = new[] { worst, p.head.Length, p.hip.Length, p.chest.Length, p.fl.Length }.Max(); if (float.IsNaN(worst)) worst = 999; return m;
         }); Check("body holds together", worst < 95, worst);
         f = Fresh(); for (int i = 0; i < 40; i++) { var m = At(900, 500); m.leftClicks = 1; f.step(0.5, m); } Check("survives a slow computer", f.anim.pose.head.Length < 95);
+        double stray = 0;          // the pointer moves before the first picture of the cat
+        foreach (var far in new[] { 80.0, 120, 160 }) for (int turn = 0; turn < 360; turn += 15)
+        {
+            f = new Follower { size = 0.72 }; f.jump(new P2(500, 500)); var p = At(500 + far * Math.Cos(turn * Math.PI / 180), 500 + far * Math.Sin(turn * Math.PI / 180)); Go(4, f, (t, i) => p);
+            var q = Follower.Paw(f.anim.heading, 0.72); stray = Math.Max(stray, M.hypot(f.pos.x + q.x - p.p.x, f.pos.y + q.y - p.p.y - 1));
+        }
+        Check("gets to a pointer that moved off at once", stray < 2, stray);
         f = Fresh(); Check("slow move walks", Go(1, f, (t, i) => At(500 + 90 * t, 500)).Contains(Act.walk));
+        foreach (var v in new[] { 15.0, 25 })   // the pointer comes back slowly: the cat turns round, it does not walk backwards
+        {
+            f = Fresh(); Go(0.4, f, (t, i) => At(500 - 300 * t, 500)); bool sat = Go(8, f, (t, i) => At(380 + v * t, 500)).Contains(Act.sit);
+            Check($"turns round for a pointer that creeps back at {v}", Math.Cos(f.anim.heading) > 0.5 && !sat, f.anim.heading);
+        }
         MouseSample Still500(Action<int, Box> c, int i) { var b = new Box { m = At(500, 500) }; c(i, b); return b.m; }
         bool Does(double secs, Act a, Action<int, Box> c) { f = Fresh(); return Go(secs, f, (t, i) => Still500(c, i)).Contains(a); }
-        Check("left click", Does(0.1, Act.leftPaw, (i, b) => b.m.leftClicks = i == 2 ? 1 : 0)); Check("right click", Does(0.1, Act.rightPaw, (i, b) => b.m.rightClicks = i == 2 ? 1 : 0)); Check("middle click", Does(0.1, Act.bothPaws, (i, b) => b.m.otherClicks = i == 2 ? 1 : 0));
+        f = Fresh(); float jerk = 0, most = 0;
+        for (int i = 0; i < 30; i++) { float old = f.anim.spin; var m = At(500 - 3 * i, 500); m.leftClicks = i == 0 ? 1 : 0; m.left = true; f.step(1 / 60.0, m); most = Math.Max(most, M.abs(f.anim.spin)); if (i > 1) jerk = Math.Max(jerk, M.abs(f.anim.spin - old)); }
+        Check("does not jerk when a tap turns into a drag", f.anim.act == Act.drag && most > 0.1f && jerk < 0.6f * most && M.abs(f.anim.spin) < 0.01f, $"{most} {jerk} {f.anim.spin}");
+        f = Fresh(); bool tapped = Go(0.4, f, (t, i) => { var m = At(500 + 600 * Math.Max(0, t - 0.1), 500); m.leftClicks = i == 0 ? 1 : 0; return m; }).Contains(Act.leftPaw); Check("is off again soon after a click", tapped && f.anim.act == Act.run, f.anim.act);
+        // A tap goes up first, comes down hard, and never waits for the cat to turn round.
+        f = Fresh(); float up = 0; for (int i = 0; i < 5; i++) { var m = At(500, 500); m.leftClicks = i == 0 ? 1 : 0; m.left = true; f.step(1 / 60.0, m); up = Math.Max(up, f.anim.pose.fl.z); }
+        Check("the paw goes up and is down again within five pictures", up > 45 && f.anim.pose.fl.z < 12 && M.hypot(f.anim.pose.fl.x - 45, f.anim.pose.fl.y - 5) < 8, $"{up} {f.anim.pose.fl}");
+        // From every side the raised paw can be seen: it is clear of the body, or on the near side of it.
+        foreach (var a in new[] { Act.leftPaw, Act.rightPaw, Act.bothPaws }) for (int i = 0; i < 16; i++)
+        {
+            var c = new Animator { heading = i * M.PI / 8 - M.PI }; c.play(Act.idle); c.seek(0); for (int n = 0; n < 30; n++) c.step(1 / 60f); c.play(Act.fall); for (int n = 0; n < 150; n++) c.step(1 / 60f); c.play(a, true); for (int n = 0; n < 3; n++) c.step(1 / 60f);
+            float h = c.heading + c.spin; bool Clear(V3 paw) { var d = paw - c.pose.head; float x = d.x * M.cos(h) - d.y * M.sin(h), y = d.x * M.sin(h) + d.y * M.cos(h); return M.abs(x) > 17 || y < -20; }
+            Check($"{a} can be seen at {i * 45 / 2 - 180}", M.abs(c.spin) < 0.8f && (a != Act.rightPaw && Clear(c.pose.fl) || a != Act.leftPaw && Clear(c.pose.fr)), $"{c.spin} {c.pose.fl} {c.pose.fr}");
+        }
+        foreach (var wait in new[] { 0.2, 0.8, 1.1 })
+        {
+            f = Fresh(); Go(0.6, f, (t, i) => At(500, 500 + 500 * t)); Go(wait, f, (t, i) => At(500, 800)); float faced = f.anim.heading, turned = 0;
+            Go(0.9, f, (t, i) => { var m = At(500, 800); m.leftClicks = i == 0 ? 1 : 0; turned = Math.Max(turned, M.abs(M.wrapAngle(f.anim.heading - faced))); return m; });
+            var later = Go(2, f, (t, i) => At(500, 800));
+            Check($"taps with its back turned, {wait} s after it stopped, and only then comes round", turned < 0.02f && M.sin(faced) > 0.1f && M.sin(f.anim.heading) < 0 && !later.Contains(Act.leftPaw), $"{faced} {turned} {f.anim.heading}");
+        }
+        Check("left click", Does(0.15, Act.leftPaw, (i, b) => b.m.leftClicks = i == 2 ? 1 : 0)); Check("the paw lands right after the click", (f.anim.pose.fl - new V3(45, 5, 5)).Length < 5, f.anim.pose.fl);
+        f = Fresh(); float slip = 0; for (int i = 0; i < 40; i++) { var m = At(500, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; f.step(0.05, m); if (i > 2) slip = Math.Max(slip, (f.anim.pose.fl - new V3(45, 5, 5)).Length); } Check("a held paw stays on the pointer, also on a slow computer", slip < 5, slip);
+        Check("right click", Does(0.1, Act.rightPaw, (i, b) => b.m.rightClicks = i == 2 ? 1 : 0)); Check("middle click", Does(0.1, Act.bothPaws, (i, b) => b.m.otherClicks = i == 2 ? 1 : 0));
         f = Fresh(); Check("drag", Go(0.5, f, (t, i) => { var m = At(500 + 100 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m; }).Contains(Act.drag));
-        Go(1, f, (t, i) => At(550, 500)); Check("drag ends", f.anim.act == Act.idle, f.anim.act);
+        Go(2, f, (t, i) => At(550, 500)); Check("drag ends", f.anim.act == Act.idle, f.anim.act);
         Check("scroll rolls", Does(0.4, Act.roll, (i, b) => b.m.scroll = 4)); Go(1, f, (t, i) => At(500, 500)); Check("roll ends", f.anim.act == Act.idle, f.anim.act);
         Check("volume talks", Does(0.1, Act.meow, (i, b) => b.m.volume = i == 1 ? 0.5f : (float?)null)); Check("busy waits", Does(0.2, Act.loading, (i, b) => b.m.busy = true));
         f = Fresh(); var s = Go(1.6, f, (t, i) => At(500 + 35 * Math.Sin(t * 2 * Math.PI * 3), 500)); Check("gentle shake purrs", s.Contains(Act.purr) && !s.Contains(Act.fall));
@@ -49,8 +89,13 @@ static class SelfTest
             Check("glides along while " + n, stalls == 0 && busy == 100 && far < 260, $"{stalls} stalls, {busy} frames, {far:0} away");
         }
         f = Fresh(); s = Go(60, f, (t, i) => At(500, 500)); Check("sits, then sleeps", s.Contains(Act.sit) && f.anim.act == Act.sleep); Check("wakes", Go(0.3, f, (t, i) => At(530, 500)).Contains(Act.wake));
+        Go(1.5, f, (t, i) => At(530 + 40 * t, 500)); Check("a slow mouse cuts waking up short", f.anim.act == Act.walk, f.anim.act);
         f = Fresh(); f.allowSleep = false; Check("no nap when off", !Go(60, f, (t, i) => At(500, 500)).Contains(Act.sleep));
         Follower Left(Plaything toy) { var q = Fresh(); q.toy = toy; return q; }
+        foreach (var act in new[] { Act.sit, Act.sleep, Act.stretch })      // fewer pictures a second only once it is still
+        {
+            var a = new Animator(); a.play(act); a.step(1 / 60f); bool early = a.calm; for (int i = 0; i < 150; i++) a.step(1 / 60f); Check(act + " is drawn at the full rate until it is still", !early && a.calm == (act != Act.stretch));
+        }
         f = Left(Plaything.yarn); Check("does not play too soon", !Go(8, f, (t, i) => At(500, 500)).Contains(Act.play)); s = Go(40, f, (t, i) => At(500, 500));
         Check("plays when left alone, with breaks", s.Contains(Act.play) && s.Contains(Act.sit) && !s.Contains(Act.sleep)); Go(40, f, (t, i) => At(500, 500)); Check("sleeps after playing", f.anim.act == Act.sleep);
         f = Left(Plaything.fish); Check("plays nothing while you type", !Go(60, f, (t, i) => { var m = At(500, 500); m.typed = i % 60 == 0; return m; }).Contains(Act.play));
@@ -64,10 +109,19 @@ static class SelfTest
         }
         f = Left(Plaything.none); Check("no toy, no play", !Go(39, f, (t, i) => At(500, 500)).Contains(Act.play)); f = Left(Plaything.any); Go(18, f, (t, i) => At(500, 500)); Check("surprise picks a real toy", Toys.Real.Contains(f.anim.toy) && f.anim.act == Act.play);
         Check("one sound per click", Cues(1, (t, i) => Still500((n, b) => b.m.leftClicks = n == 2 ? 1 : 0, i)).SequenceEqual(new[] { Act.leftPaw })); Check("one sound per scroll", Cues(1, (t, i) => Still500((n, b) => b.m.scroll = 4, i)).SequenceEqual(new[] { Act.roll }));
+        Check("a sound for each of two quick clicks", Cues(1, (t, i) => Still500((n, b) => b.m.leftClicks = n == 2 || n == 4 ? 1 : 0, i)).SequenceEqual(new[] { Act.leftPaw, Act.leftPaw }));
         Check("one sound per volume change", Cues(1, (t, i) => Still500((n, b) => b.m.volume = n == 1 ? 0.5f : (float?)null, i)).SequenceEqual(new[] { Act.meow }));
         Check("hard shake sounds once", Cues(1.6, (t, i) => At(500 + 150 * Math.Sin(t * 2 * Math.PI * 4), 500)).SequenceEqual(new[] { Act.fall })); Check("moving and resting are silent", Cues(60, (t, i) => At(500 + Math.Min(400, 300 * t), 500)).Count == 0);
         var broken = Sounds.Broken(); Check("every sound is there", broken.Length == 0, string.Join(" ", broken));
-        f = Fresh(); Go(0.6, f, (t, i) => At(900, 500)); Go(1.5, f, (t, i) => At(900, 500)); Check("turns back to face you", M.abs(M.wrapAngle(f.anim.heading + 0.8f)) < 0.1f, f.anim.heading);
+        foreach (var (n, x, y) in new[] { ("right", 900.0, 500.0), ("left", 100, 500), ("up", 500, 900), ("down", 500, 100) })
+        {
+            f = Fresh(); Go(2.6, f, (t, i) => At(x, y)); Check("turns to face you after going " + n, M.abs(M.wrapAngle(f.anim.heading - Follower.Home)) < 0.25f, f.anim.heading);
+        }
+        foreach (double wait in new[] { 0.8, 0.9, 1.0, 1.1 })
+        {
+            f = Fresh(); Go(wait, f, (t, i) => At(500 + 150 * Math.Sin(t * 2 * Math.PI * 4), 500)); var p = f.pos; for (int i = 0; i < 150 && (f.anim.act != Act.fall || f.anim.t < 2); i++) f.step(1 / 60.0, At(p.x, p.y));
+            Check("falls with its head to the left", f.anim.act == Act.fall && M.abs(M.wrapAngle(f.anim.heading + 2.36f)) < 0.05f, f.anim.act + " " + f.anim.heading);
+        }
         var js = new System.Web.Script.Serialization.JavaScriptSerializer(); int lost = 0;
         for (int i = 0; i < 200; i++) { var r = Style.Surprise(); if (Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(r.ToJson()))).Key != r.Key) lost++; } Check("styles survive saving", lost == 0, lost);
         var mac = Style.FromJson(js.Deserialize<Dictionary<string, object>>("{\"id\":\"X\",\"name\":\"From a Mac\",\"animal\":\"fox\",\"pattern\":2,\"accessory\":\"bow\",\"fluff\":2.4000000953674316,\"nose\":true,\"emoji\":\"\U0001F438\"}")); Check("opens a style made on a Mac", mac.animal == Animal.fox && mac.pattern == Pattern.tuxedo && mac.accessory == Accessory.bow && mac.nose);

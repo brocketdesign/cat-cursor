@@ -20,11 +20,11 @@ enum Act: String, CaseIterable, Identifiable {
     var duration: Float? {
         switch self {
         case .leftPaw, .rightPaw: return 0.42
-        case .bothPaws: return 0.5
-        case .fall: return 2.6
-        case .purr: return 2.0
-        case .stretch: return 1.3
-        case .wake: return 0.9
+        case .bothPaws: return 0.44
+        case .fall: return 3.6
+        case .purr: return 2.6
+        case .stretch: return 2.8
+        case .wake: return 2.8
         case .meow: return 1.1
         default: return nil
         }
@@ -34,30 +34,71 @@ enum Act: String, CaseIterable, Identifiable {
 /// Joint positions in cat space: x forward, y left, z up, in units where a standing cat is about 100 tall.
 /// Plain floats only, so the springs can walk over the memory.
 struct Pose {
-    var hip = V3(-17, 0, 33), chest = V3(11, 0, 34), head = V3(23, 0, 58)
-    var fl = V3(13, 7, 5), fr = V3(13, -7, 5), hl = V3(-20, 7.5, 5), hr = V3(-20, -7.5, 5)
-    var tailBase = V3(-11, 0, 7)
-    var headYaw: Float = 0, headPitch: Float = 0.24, headRoll: Float = 0, earBack: Float = 0
-    var tailUp: Float = 0.98, tailCurl: Float = 0.135, tailSide: Float = 0, tailSideCurl: Float = 0
-    var rollX: Float = 0, rollY: Float = 0, lift: Float = 0, hipR: Float = 14.5
-    var chestR: Float = 13.5, eyeOpen: Float = 1, mouth: Float = 0, tuck: Float = 0
-    var squash: Float = 0, tailWave: Float = 0.1      // squash > 0 is tall and thin, < 0 is short and wide
+    var hip = V3(-18.4, 0, 31.3), chest = V3(15.5, 0, 33.1), head = V3(23.1, 0, 57.9)
+    var fl = V3(19.1, 11.2, Pose.floor), fr = V3(19.1, -11.2, Pose.floor), hl = V3(-19.1, 11.2, Pose.floor), hr = V3(-19.1, -11.2, Pose.floor)      // where each heel is
+    var tail0 = V3(-13.7, 0, 3), tail1 = V3(-23.2, -1.6, 19.3), tail2 = V3(-27.9, -5.5, 37.6), tail3 = V3(-27, -11.6, 56.3)      // four points along the tail, from the hip: where it starts, a third, two thirds, the tip
+    var flToes: Float = 0, frToes: Float = 0, hlToes: Float = 0, hrToes: Float = 0      // how far each foot points up
+    var headYaw: Float = 0, headPitch: Float = 0.24, headRoll: Float = 0
+    var earBack: Float = 0, earOut: Float = 0, earSide: Float = 0, flick: Float = 0      // ears: laid back, apart, how much more the left one hangs over, and a flick of just one: the left one above 0, the right one below
+    var rollX: Float = 0, rollY: Float = 0, turn: Float = 0, lift: Float = 0, sway: Float = 0      // sway: to the right, whichever way it faces
+    var splay: Float = 0              // a front paw that is up points outwards, with the leg
+    var hipR: Float = 1, midR: Float = 1, chestR: Float = 1              // how thick the body is, against what suits its length
+    var flat: Float = 1, bib: Float = 0                                  // how flat the body is, over and above what the ground does to it; how far the fur of the chest hangs down to the front paws
+    var eyeOpen: Float = 1, mouth: Float = 0, tuck: Float = 0
+    var squash: Float = 0             // > 0 is tall and thin, < 0 is short and wide
+
+    static let floor: Float = 5.2, earFold: Float = 0.64      // how high a heel is on the ground; how far an ear turns when it is laid back
 
     /// How fast each joint follows its target, and how much it swings past (1 = not at all). Loose parts swing most.
     static let speed: Pose = {
         var p = Pose(); let feet = V3(repeating: 1.5), one = V3(repeating: 1)
-        p.hip = one; p.chest = one; p.head = one * 0.82; p.fl = feet; p.fr = feet; p.hl = feet; p.hr = feet; p.tailBase = one
-        p.headYaw = 0.8; p.headPitch = 0.8; p.headRoll = 0.7; p.earBack = 0.95; p.tailUp = 0.55; p.tailCurl = 0.42; p.tailSide = 0.5; p.tailSideCurl = 0.4
-        p.rollX = 0.8; p.rollY = 0.8; p.lift = 1; p.hipR = 1; p.chestR = 1; p.eyeOpen = 2; p.mouth = 1.4; p.tuck = 1.2; p.squash = 0.9; p.tailWave = 0.6
+        p.hip = one; p.chest = one; p.head = one * 0.82; p.fl = feet; p.fr = feet; p.hl = feet; p.hr = feet; p.tail0 = one; p.tail1 = one * 0.85; p.tail2 = one * 0.7; p.tail3 = one * 0.6
+        p.flToes = 1.5; p.frToes = 1.5; p.hlToes = 1.5; p.hrToes = 1.5; p.headYaw = 0.8; p.headPitch = 0.8; p.headRoll = 0.7; p.earBack = 0.95; p.earOut = 0.95; p.earSide = 0.95
+        p.rollX = 1; p.rollY = 0.8; p.turn = 1; p.lift = 1; p.sway = 2; p.hipR = 1; p.midR = 1; p.chestR = 1; p.flat = 1; p.bib = 1; p.eyeOpen = 2; p.mouth = 1.4; p.tuck = 1.2; p.squash = 0.9
         return p
     }()
     static let calm: Pose = {
         var p = Pose(); let feet = V3(repeating: 1), body = V3(repeating: 0.68)
-        p.hip = body; p.chest = body; p.head = V3(repeating: 0.55); p.fl = feet; p.fr = feet; p.hl = feet; p.hr = feet; p.tailBase = V3(repeating: 1)
-        p.headYaw = 0.6; p.headPitch = 0.5; p.headRoll = 0.5; p.earBack = 0.35; p.tailUp = 0.75; p.tailCurl = 0.7; p.tailSide = 0.5; p.tailSideCurl = 0.55
-        p.rollX = 0.8; p.rollY = 1; p.lift = 0.8; p.hipR = 0.6; p.chestR = 0.6; p.eyeOpen = 1; p.mouth = 0.7; p.tuck = 1; p.squash = 0.34; p.tailWave = 1
+        p.hip = body; p.chest = body; p.head = V3(repeating: 0.55); p.fl = feet; p.fr = feet; p.hl = feet; p.hr = feet; p.tail0 = body; p.tail1 = V3(repeating: 0.58); p.tail2 = V3(repeating: 0.5); p.tail3 = V3(repeating: 0.44)
+        p.flToes = 1; p.frToes = 1; p.hlToes = 1; p.hrToes = 1; p.headYaw = 0.6; p.headPitch = 0.5; p.headRoll = 0.5; p.earBack = 0.65; p.earOut = 0.65; p.earSide = 0.65
+        p.rollX = 0.68; p.rollY = 1; p.turn = 1; p.lift = 0.8; p.sway = 0.8; p.hipR = 0.68; p.midR = 0.68; p.chestR = 0.68; p.flat = 0.8; p.bib = 0.8; p.eyeOpen = 1; p.mouth = 0.7; p.tuck = 1; p.squash = 0.34
         return p
     }()
+
+    /// Goes through the numbers of two poses together.
+    static func zip(_ a: Pose, _ b: Pose, _ f: (Float, Float) -> Float) -> Pose {
+        var r = a
+        withUnsafeMutableBytes(of: &r) { rp in withUnsafeBytes(of: b) { bp in
+            let x = rp.bindMemory(to: Float.self), y = bp.bindMemory(to: Float.self)
+            for i in 0..<x.count { x[i] = f(x[i], y[i]) }
+        } }
+        return r
+    }
+    static func mix(_ a: Pose, _ b: Pose, _ k: Float) -> Pose { zip(a, b) { $0 + ($1 - $0) * k } }
+    /// The same pose with left and right swapped.
+    func mirrored() -> Pose {
+        func m(_ v: V3) -> V3 { V3(v.x, -v.y, v.z) }
+        var p = self; p.hip = m(hip); p.chest = m(chest); p.head = m(head); p.fl = m(fr); p.fr = m(fl); p.hl = m(hr); p.hr = m(hl); p.tail0 = m(tail0); p.tail1 = m(tail1); p.tail2 = m(tail2); p.tail3 = m(tail3)
+        p.flToes = frToes; p.frToes = flToes; p.hlToes = hrToes; p.hrToes = hlToes; p.headYaw = -headYaw; p.headRoll = -headRoll; p.earSide = -earSide; p.flick = -flick; p.rollX = -rollX; p.turn = -turn; p.sway = -sway
+        return p
+    }
+    /// A tail that starts at `from`, leaves at the angle `up` and curls on from there.
+    mutating func tail(_ from: V3, up: Float, curl: Float, side: Float = 0, bend: Float = 0) {
+        var at = from, up = up, side = side; tail0 = at
+        for i in 0..<18 {
+            let share = 7 / 18 * (0.55 + 0.9 * Float(i) / 17)
+            at += V3(-cos(up) * cos(side), cos(up) * sin(side), sin(up)) * 3.25; up += curl * 1.16 * share; side += bend * share
+            if i == 5 { tail1 = at }; if i == 11 { tail2 = at }; if i == 17 { tail3 = at }
+        }
+    }
+    /// Moves the whole cat to its left.
+    mutating func shift(_ y: Float) { hip.y += y; chest.y += y; head.y += y; fl.y += y; fr.y += y; hl.y += y; hr.y += y }
+    /// Swings the tail to one side, the tip most.
+    mutating func swing(_ a: Float) {
+        let from = tail0
+        func by(_ v: V3, _ k: Float) -> V3 { let d = v - from, c = cos(a * k), s = sin(a * k); return from + V3(d.x * c - d.y * s, d.x * s + d.y * c, d.z) }
+        tail1 = by(tail1, 0.6); tail2 = by(tail2, 0.8); tail3 = by(tail3, 1)
+    }
 
     /// Moves `a` towards `goal` as if every joint hung on a spring.
     static func spring(_ a: inout Pose, _ v: inout Pose, _ goal: Pose, _ rate: Float, _ dt: Float) {
@@ -82,21 +123,28 @@ final class Animator {
     private(set) var time: Float = 0
     private(set) var pose = Pose()
     private var motion = Pose.still  // how fast every joint is moving
-    var turnRate: Float = 0          // set by the follower: turning speed, and speeding up (+) or braking (-)
-    var push: Float = 0
+    var turnRate: Float = 0          // set by the follower: turning speed, how far the head leads the turn, and speeding up (+) or braking (-)
+    var look: Float = 0, push: Float = 0
     var heading: Float = -2.3        // ground angle; 0 = right, -pi/2 = towards the viewer
     var phase: Float = 0             // walk cycle
     var gait: Float = 1.3            // cycles per second, set by the follower
+    var stride: Float = 1            // how long its steps are, for walking slower than its legs like to
     var held = false                 // button still down: keep the paw on the ground
     var rollAngle: Float = 0
     var rollSpeed: Float = 5
     var loudness: Float = 0.7
     private(set) var wind: Float = 0 // lifts a cape: 0 hangs, 1 flies straight back
-    private var blinkAt: Float = 2, twitchAt: Float = 3
+    private var blinkAt: Float = 2, twitchAt: Float = 3, twitch: Float = 1      // when it blinks and flicks an ear next, and which ear
     var toys = Plaything.yarn        // what it may play with
     private(set) var toy = Plaything.yarn, toyTime: Float = 0, toyShow: Float = 0      // the toy in use; it pops in, and shrinks away when play stops
 
+    static let contact: Float = 0.082                       // when a tap hits the ground
+    private(set) var landed: Float = -9                     // when the last one did, and where, seen from the feet of the cat
+    var landedAt: V2?
+    var tapping: Bool { act == .leftPaw || act == .rightPaw || act == .bothPaws }
     var finished: Bool { act.duration.map { t >= $0 } ?? false }
+    /// It stands, sits or lies there, has finished getting there, and does not flick an ear: nothing moves quickly.
+    var calm: Bool { ((act == .idle || act == .sit) && t > 1 || act == .sleep && t > 1.5) && pose.flick == 0 }
 
     func play(_ a: Act, restart: Bool = false) {
         guard a != act || restart else { return }
@@ -104,201 +152,168 @@ final class Animator {
         switch (act, a) {
         case (.run, .idle), (.run, .walk), (.roll, _): motion.squash -= 2.6
         case (_, .run): motion.squash -= 1.6
-        case (_, .sit), (_, .sleep): motion.squash -= 1.4
-        case (_, .meow), (_, .purr): motion.squash += 1.8
-        case (_, .bothPaws): motion.squash += 2.4
-        case (_, .stretch), (_, .wake): motion.squash += 1
         default: break
         }
+        if act == .fall || act == .purr { pose.turn = 0; motion.turn = 0 }      // whole turns are not taken back
         act = a; t = 0
         if a == .play { toy = toys.pick }
         if a == .roll { rollAngle = 0 }
     }
+    /// The cat as it is now, ready to be drawn.
+    func rig(_ s: Style, pose p: Pose? = nil, spinner: Float? = nil, shadow: Float = 1) -> RigFrame { buildRig(planted(p ?? pose), style: s, heading: heading + spin, eyes: eyes, spinner: act == .loading ? spinner ?? frac(time * 1.25) : -1, time: time, shadow: shadow, wind: wind) }
+    /// In a tap, and right after it, the body turns over its feet: those on the ground stay where they are.
+    private func planted(_ p: Pose) -> Pose {
+        guard act != .fall, act != .purr, p.turn != 0 else { return p }
+        var q = p; let c = cos(p.turn), s = sin(p.turn)
+        func stay(_ v: inout V3) { let k = 1 - smooth((v.z - 8) / 8); v = simd_mix(v, V3(v.x * c + v.y * s, v.y * c - v.x * s, v.z), V3(repeating: k)) }
+        stay(&q.hl); stay(&q.hr); stay(&q.fl); stay(&q.fr); return q
+    }
     func snap() { pose = target(); motion = Pose.still }
-    func seek(_ x: Float) { t = x; toyTime = x; toyShow = act == .play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; wind = act == .run ? 1 : act == .walk ? 0.45 : 0; snap() }
+    func seek(_ x: Float) { t = x; toyTime = x; toyShow = act == .play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; landed = tapping && x >= Self.contact ? Self.contact : -9; wind = act == .run ? 1 : act == .walk ? 0.45 : 0; snap() }
 
     func step(_ dt: Float) {
         time += dt
         wind += ((act == .run ? 1 : act == .walk || act == .drag ? 0.45 : act == .fall ? 0.7 : 0) - wind) * (1 - exp(-7 * dt))
         let d = act.duration
         // While the button is held, freeze the tap at the moment of contact.
-        if held, act == .leftPaw || act == .rightPaw || act == .bothPaws, t > 0.16 { t = 0.16 } else { t += dt }
+        let was = t; t += dt; if held, tapping { t = min(t, 0.16) }
+        if tapping, was < Self.contact, t >= Self.contact { landed = time; landedAt = nil }
         if let d, t > d { t = d }
         if act == .play { toyTime = t }
         toyShow += ((act == .play ? 1 : 0) - toyShow) * (1 - exp(-(act == .play ? 9 : 16) * dt))
         phase = frac(phase + gait * dt)
         if act == .roll { rollAngle += rollSpeed * dt }
         if time > blinkAt + 0.16 { blinkAt = time + .random(in: 1.8...4.5) }
-        if time > twitchAt + 0.25 { twitchAt = time + .random(in: 2.5...6) }
-        let rate: Float
-        switch act {
-        case .leftPaw, .rightPaw, .bothPaws: rate = 46
-        case .walk, .run, .drag, .roll: rate = 34
-        case .sleep, .sit, .loading: rate = 11
-        case .play: rate = 24
-        default: rate = 19
-        }
+        if time > twitchAt + 0.51 { twitchAt = time + .random(in: 2.5...6); twitch = Bool.random() ? 1 : -1 }
         // Whole-body rotations wrap, so unwind them before blending back.
         if act != .roll, abs(pose.rollY) > .pi { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0 }
-        let goal = target()
+        // The springs run a little behind their target, so give them the pose of a moment later.
+        let quick = rate, goal = target(max(0, 1.36 / quick - dt / 2 - 0.002))
         let keepRoll = act == .roll
-        Pose.spring(&pose, &motion, goal, rate, min(dt, 0.05))
+        Pose.spring(&pose, &motion, goal, quick, min(dt, 0.05))
         if keepRoll { pose.rollY = goal.rollY; motion.rollY = 0 }
+        pose.flick = goal.flick; pose.splay = goal.splay      // too quick for a spring
         pose.squash = max(-0.22, min(0.2, pose.squash)); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck)
-        pose.earBack = max(-0.15, min(1, pose.earBack))
-        if act != .roll { pose.tailUp = max(-0.35, pose.tailUp); pose.tailCurl = max(-0.12, pose.tailCurl) }
+        pose.earBack = max(-0.15, min(2.6, pose.earBack))
+    }
+    /// How closely the joints follow. A move that is written down is followed to the letter, once the cat has got into it.
+    private var rate: Float {
+        switch act {
+        case .leftPaw, .rightPaw, .bothPaws: return 130
+        case .walk, .run: return 34 + 60 * smooth(t / 0.3)
+        case .drag, .roll: return 40
+        case .idle: return 19
+        case .play: return 24
+        case .purr, .fall: return 20 + 300 * smooth(t / 0.25)
+        case .stretch where t > 2.45: return 20       // back on its feet without a jerk
+        default: return 20 + 80 * smooth(t / 0.25)
+        }
     }
 
     var eyes: EyeMode {
         switch act {
-        case .sleep: return t > 0.8 ? .closed : .open
-        case .purr, .meow: return .happy
+        case .purr: return t > 0.3 && t < 2.3 ? .happy : .open
+        case .meow: return t > 0.1 && t < 0.95 ? .happy : .open
         case .play: return toy.happy(t) ? .happy : .open
-        case .fall: return .dizzy
-        case .wake: return t < 0.55 ? .closed : .open
-        case .stretch: return t > 0.35 && t < 0.95 ? .closed : .open
+        case .fall: return t > 0.56 && t < 3.04 ? .dizzy : .open
         default: return .open
         }
     }
     /// Extra turn on top of the heading (spinning, turning while purring).
     var spin: Float {
         switch act {
-        case .purr: return smooth(t / 2) * 2 * .pi
-        case .fall: return smooth(t / 0.8) * 4 * .pi
-        default: return 0
+        case .purr: return Moves.purr.at(t).turn
+        case .fall: return Moves.fall.at(t).turn
+        default: return pose.turn
         }
     }
 
-    private var viewSide: Float { cos(heading) <= 0 ? 1 : -1 }
-    private func foot(_ p: Float, _ amp: Float, _ lift: Float) -> V3 {
-        let p = frac(p)
-        if p < 0.55 { return V3(amp * (1 - 2 * p / 0.55), 0, 0) }
-        let q = (p - 0.55) / 0.45
-        return V3(amp * (-1 + 2 * smooth(q)), 0, lift * sin(.pi * q))
-    }
-
-    private func target() -> Pose {
-        var p = Pose()
-        let breathe = sin(time * 2.4)
+    /// The pose for `ahead` seconds from now.
+    private func target(_ ahead: Float = 0) -> Pose {
+        let s = t + ahead, clock = time + ahead, round = phase + gait * ahead, deg = Float.pi / 180
+        var p: Pose
         switch act {
-        case .idle, .purr, .meow, .leftPaw, .rightPaw, .bothPaws:
-            p.head.z += breathe * 0.7; p.chest.z += breathe * 0.4
-            p.tailUp += sin(time * 1.7) * 0.14; p.tailCurl += sin(time * 1.7 - 0.9) * 0.1; p.tailSide = sin(time * 1.1) * 0.3
-        case .walk: walk(&p)
-        case .run: run(&p)
-        case .sit: sit(&p)
-        case .play: toy.pose(&p, t)
+        case .idle: p = stand(clock)
+        case .walk: p = Pose.mix(Pose(), Moves.walk.at(round), stride)
+        case .run: p = Moves.run.at(round)
+        case .sit: p = s < 0.66 ? Moves.down.at(s) : Moves.sit.at(s - 0.66)
         case .loading:
-            sit(&p)
-            p.headRoll = sin(time * 2.6) * 0.2; p.head.y = -sin(time * 2.6) * 2.5
-        case .sleep:
-            if t < 0.45 { sit(&p) } else { loaf(&p) }
-        case .wake:
-            if t < 0.12 { loaf(&p) } else if t < 0.65 { bow(&p) }
-        case .stretch: if t < 1.1 { bow(&p); p.tailUp += sin(time * 6) * 0.1 }
-        case .drag:
-            walk(&p)
-            let hl = p.hl, hr = p.hr
-            bow(&p)
-            p.hl = hl; p.hr = hr
-            p.hip = V3(-13, 0, 35); p.chest = V3(15, 0, 24); p.head = V3(25, 0, 41)
-            p.fl = V3(32, 5, 7); p.fr = V3(32, -5, 7)
-        case .roll:
-            p.hip = V3(-6, 0, 21); p.chest = V3(6, 0, 23); p.head = V3(9, 0, 27); p.hipR = 18.5; p.chestR = 18
-            p.fl = V3(12, 5, 11); p.fr = V3(12, -5, 11); p.hl = V3(3, 7, 7); p.hr = V3(3, -7, 7)
-            p.headPitch = -0.7; p.earBack = 0.8; p.tuck = 1; p.tailBase = V3(-13, 0, -4); p.tailUp = -1.2; p.tailCurl = 0.62; p.tailWave = 0
-            p.rollY = rollAngle
-        case .fall:
-            p.tailUp = 0.5
-            if t < 0.8 {
-                run(&p); p.head.z += 4
-            } else if t < 2.15 {
-                let k = sin(time * 9) * 1.5
-                p.rollX = .pi * 0.9; p.lift = 2
-                p.hip = V3(-16, 0, 33); p.chest = V3(12, 0, 34); p.head = V3(34, 0, 37); p.headPitch = -0.85; p.headYaw = 0.35 * viewSide
-                p.fl = V3(14 + k, 8, 1); p.fr = V3(10 - k, -8, 1); p.hl = V3(-20 - k, 8, 1); p.hr = V3(-16 + k, -8, 1)
-                p.tailUp = 0; p.tailCurl = 0.02
-            } else { loaf(&p); p.head.z += 8 }
-        }
-
-        switch act {
-        case .leftPaw, .rightPaw, .bothPaws:
-            let both = act == .bothPaws, hit: Float = 0.07
-            if t < hit {                                   // lift the paw
-                let up = V3(25, 0, 32)
-                p.squash = 0.07
-                if both { p.lift = 9; p.fl = up + V3(4, 6, -6); p.fr = up + V3(4, -6, -6); p.chest.z += 6; p.head += V3(0, 0, 5) }
-                else {
-                    p.chest += V3(0, 0, 4); p.head += V3(-2, 0, 4)
-                    if act == .leftPaw { p.fl = up + V3(0, 7, 0) } else { p.fr = up + V3(0, -7, 0) }
-                }
-            } else if t < 0.3 {                            // and slap it down on the pointer
-                p.chest = V3(16, 0, 26); p.head = V3(28, 0, 45); p.headPitch = 0.05
-                if both || act == .leftPaw { p.fl = V3(32, 4, 5) }
-                if both || act == .rightPaw { p.fr = V3(32, -4, 5) }
-                p.tailUp = 1.5; p.squash = both ? -0.12 : -0.07
-            }
+            // Sitting, and rocking its head with the wheel that turns: it sways slowly, and tilts to one side and then to the other in quick steps.
+            p = Moves.sit.at(clock * 1.25); let c = clock.truncatingRemainder(dividingBy: 3.2), rock = sin(2 * .pi * c / 3.2)
+            p.headYaw -= 1.6 * deg * rock; p.earSide += 4 * deg * rock; p.head.y += 0.8 * rock
+            p.headRoll = (9 + 9.1 * (smooth((c - 0.37) / 0.3) - smooth((c - 1.18) / 0.3)) - 8.3 * (smooth((c - 1.81) / 0.36) - smooth((c - 2.65) / 0.32))) * deg
+        case .sleep: p = s < 1.247 ? Moves.down.at(s + 0.788) : Moves.sleep.at(s - 1.247)
+        case .wake: p = Moves.wake.at(s)
+        case .stretch: p = s < 2.55 ? Moves.stretch.at(s + 0.35) : stand(clock)
         case .meow:
-            let k = smooth(t / 0.12) * (1 - smooth((t - 0.8) / 0.25))
-            p.squash = 0.07 * k; p.headPitch = 0.24 + 0.3 * k; p.head.z += 3 * k; p.mouth = k; p.earBack = 0.35 * k
+            p = Moves.meow.at(s); p.mouth = smooth((s - 0.06) / 0.1) * (1 - smooth((s - 0.8) / 0.2))
+            p.headRoll += 1.6 * deg * cos(2 * .pi * (s - 0.03) / 0.114) * p.mouth; p.head.y += 0.5 * cos(2 * .pi * (s - 0.022) / 0.0905) * p.mouth      // its voice makes the head tremble
+        case .leftPaw: p = tap(s, heading)
+        case .rightPaw: p = tap(s, .pi - heading).mirrored()
+        case .bothPaws: p = Moves.both.at(s); p.turn *= -cos(heading); p.splay = 1      // its chest turns towards the viewer
+        case .drag:
+            // Both paws on it, while the hind legs walk.
+            let w = Moves.walk.at(round); p = Moves.both.at(Self.contact)
+            p.hl = w.hl; p.hr = w.hr; p.hlToes = w.hlToes; p.hrToes = w.hrToes; p.hip.y = w.hip.y; p.hip.z += w.hip.z - 31; p.tail1 = w.tail1; p.tail2 = w.tail2; p.tail3 = w.tail3
+        case .roll:
+            p = Moves.roll.at((rollAngle + rollSpeed * ahead) / (2 * .pi))
+            p.rollY = rollAngle; p.lift = 2.7 + 0.9 * sin(rollAngle + rollSpeed * ahead); p.tuck = 1
         case .purr:
-            p.head.y = sin(time * 40) * 0.5; p.hip.y = -sin(time * 40) * 0.5; p.headPitch = 0.22
-            let f = phase * 1
-            p.fl += foot(f, 3, 4); p.hr += foot(f, 3, 4); p.fr += foot(f + 0.5, 3, 4); p.hl += foot(f + 0.5, 3, 4)
-        default: break
+            // With every step it bobs twice and tilts its head once, and a wave runs down the tail, which quivers as well.
+            p = Moves.purr.at(s)
+            let k = smooth((s - 0.2) / 0.19) * (1 - smooth((s - 2.145) / 0.195)), step = p.turn / (60 * deg), quiver = cos(2 * .pi * (s - 0.04) / 0.149) * k
+            func wave(_ late: Float) -> Float { cos(2 * .pi * (step - late)) * k }
+            func bob(_ late: Float) -> Float { cos(4 * .pi * (step - late)) * k }
+            tread(&p, step: 60 * deg, still: 0.56, k)
+            p.hip.z += bob(0.305); p.chest.z += 1.1 * bob(0.275); p.head.z += 1.1 * bob(0.325); p.headRoll += 7 * deg * wave(0.35); p.headYaw -= 1.4 * deg * wave(0.35)
+            p.tail1 += V3(0, 0.8 * wave(0.21) + 0.6 * quiver, 0.2 * quiver); p.tail2 += V3(0, 1.5 * wave(0.11) + 2.2 * quiver, 0.7 * quiver); p.tail3 += V3(0, 1.95 * wave(-0.01) + 4.5 * quiver, 0.87 * wave(0.87) + 2 * quiver)
+        case .fall:
+            // While it spins on its feet it sways round in a small circle, leans over to one side after the other, and the head tilts a little later.
+            p = Moves.fall.at(s)
+            let k = smooth((s - 0.3) / 0.15) * (1 - smooth((s - 1.2) / 0.15)), lean = -0.1 * cos(2 * .pi * (s - 0.487) / 0.407) * k
+            tread(&p, step: 151 * deg, still: 0.5, k)
+            p.shift(-23 * sin(lean)); p.rollX += lean; p.headRoll += 9 * deg * cos(2 * .pi * (s - 0.74) / 0.407) * k
+            p.sway = 3.9 * sin(p.turn) * k; p.lift = -1.5 * cos(p.turn) * k
+        case .play: p = Pose(); toy.pose(&p, t)
         }
-
-        // At rest, look towards the person at the screen, and keep the resting tail on the visible side.
-        let look = wrapAngle(-.pi / 2 - heading)
-        switch act {
-        case .sit, .loading, .sleep: p.headYaw = max(-0.5, min(0.5, look)); p.tailSide *= viewSide; p.tailSideCurl *= viewSide
-        case .idle: p.headYaw = max(-0.25, min(0.25, look))
-        default: break
-        }
+        // What is written down is a cat that looks to the left; the other way round is its mirror image.
+        if cos(heading) > 0, [.sit, .loading, .sleep, .wake, .stretch].contains(act) { p = p.mirrored() }
         if act == .idle || act == .walk || act == .run {
             let lean = push * 6, bend = max(-1, min(1, turnRate * 0.09))
             p.chest.x -= lean * 0.4; p.head.x -= lean; p.head.z -= abs(lean) * 0.3; p.hip.z -= max(0, -lean) * 0.6; p.earBack += max(0, push) * 0.5
-            p.tailUp -= push * 0.12; p.tailSide -= bend * 0.8; p.tailSideCurl -= bend * 0.05
-            p.headYaw += bend * 0.35; p.headRoll -= bend * 0.16; p.head.y += bend * 3; p.hip.y -= bend * 2
+            p.tail2.z -= push * 2; p.tail3.z -= push * 5; p.swing(bend * 0.8)
+            p.headYaw += look; p.headRoll -= bend * 0.16; p.head.y += bend * 3; p.hip.y -= bend * 2
         }
+        p.eyeOpen = Moves.open(act, s)
         if [.idle, .sit, .walk, .loading, .play].contains(act) {
             if time > blinkAt { p.eyeOpen = 0 }
-            if time > twitchAt { p.earBack += 0.3 }
+        }
+        if [.idle, .sit, .sleep, .walk, .loading, .play].contains(act) {
+            // One ear flicks twice, the second time a little less.
+            let n = (time - twitchAt) / 0.255
+            if n > 0, n < 2 { p.flick = twitch * (n < 1 ? 0.24 : 0.13) * pow(sin(.pi * frac(n)), 3) }
         }
         return p
     }
-
-    private func walk(_ p: inout Pose) {
-        let a: Float = 11, w = phase * 2 * .pi
-        p.fl += foot(phase, a, 8); p.hr += foot(phase + 0.08, a, 7); p.fr += foot(phase + 0.5, a, 8); p.hl += foot(phase + 0.58, a, 7)
-        let bob = sin(w * 2) * 1.6
-        p.hip.z += bob; p.chest.z -= bob * 0.6; p.head.z -= bob * 0.5; p.head.x += sin(w * 2 + 0.6) * 0.9
-        p.hip.y = sin(w) * 1.2; p.chest.y = -sin(w) * 1
-        p.tailUp = 0.95 + sin(w * 2) * 0.07; p.tailSide = sin(w) * 0.32; p.tailCurl = 0.15; p.tailWave = 0.14; p.squash = sin(w * 2 + 0.5) * 0.022; p.headRoll = sin(w) * 0.045
+    /// The left paw goes up and comes down. A cat turns a little while its paw is up, so that the paw can be seen from every side; which way depends on where it looks.
+    private func tap(_ s: Float, _ way: Float) -> Pose {
+        guard s < Self.contact else { var p = Moves.paw.at(s); p.splay = 1; return p }
+        let a = frac(way / (2 * .pi)) * 360, far = a < 11 ? 1 : smooth((a - 225) / 90)
+        var p = Pose.mix(Moves.paw.at(s), Moves.farPaw.at(s), far); p.splay = 1; return p
     }
-    private func run(_ p: inout Pose) {
-        let w = phase * 2 * .pi, s = sin(w), c = cos(w)
-        p.hip = V3(-18 - s * 4, 0, 29 + c * 4); p.chest = V3(12 + s * 4, 0, 30 - c * 3); p.head = V3(27 + s * 3, 0, 50 - c * 2.5)
-        p.lift = max(0, s) * 7
-        p.fl = V3(14 + s * 20, 6, 5 + max(0, c) * 9); p.fr = V3(14 + sin(w - 0.5) * 20, -6, 5 + max(0, cos(w - 0.5)) * 9)
-        p.hl = V3(-17 - s * 19, 6.5, 5 + max(0, -c) * 7); p.hr = V3(-17 - sin(w - 0.4) * 19, -6.5, 5 + max(0, -cos(w - 0.4)) * 7)
-        p.squash = s * 0.05; p.tailUp = 0.6 + c * 0.2; p.tailCurl = 0.07 + s * 0.05; p.tailWave = 0.16; p.earBack = 0.35; p.hipR = 13.5; p.chestR = 12.5
+    /// Standing still: it breathes, swings its tail, and now and then has a look to the side.
+    private func stand(_ clock: Float) -> Pose {
+        var p = Moves.idle.at(clock); let k = sin(.pi * clamp01((frac(clock / 4) - 0.41) / 0.41))
+        p.headYaw += 0.082 * k * k; p.headRoll += 0.084 * k * k; return p
     }
-    private func sit(_ p: inout Pose) {
-        let b = sin(time * 2.1)
-        p.hip = V3(-8, 0, 17); p.chest = V3(4, 0, 38 + b * 0.5); p.head = V3(9, 0, 63 + b * 0.8); p.hipR = 18.5 + b * 0.2; p.chestR = 14.5
-        p.fl = V3(12, 5, 5); p.fr = V3(12, -5, 5); p.hl = V3(5, 11, 5); p.hr = V3(5, -11, 5)
-        p.tailBase = V3(-13, 0, -10); p.tailUp = -0.1; p.tailCurl = 0.07 + max(0, sin(time * 1.3)) * 0.09
-        p.tailSide = 0.85 + sin(time * 0.9) * 0.12; p.tailSideCurl = 0.25 + sin(time * 0.9 - 0.8) * 0.07; p.tailWave = 0
-    }
-    private func loaf(_ p: inout Pose) {
-        let b = sin(time * 1.6)
-        p.hip = V3(-12, 0, 15 + b * 0.5); p.chest = V3(6, 0, 14); p.head = V3(17, 3, 20 + b * 0.5); p.hipR = 16 + b * 0.5; p.chestR = 14
-        p.fl = V3(14, 7, 5); p.fr = V3(14, -7, 5); p.hl = V3(-6, 11, 5); p.hr = V3(-6, -11, 5)
-        p.headPitch = 0.1; p.headRoll = 0.13; p.tailBase = V3(-13, 0, -9); p.tailUp = 0; p.tailCurl = 0; p.tailSide = 1; p.tailSideCurl = 0.42; p.tailWave = 0
-    }
-    private func bow(_ p: inout Pose) {
-        p.hip = V3(-14, 0, 37); p.chest = V3(15, 0, 19); p.head = V3(24, 0, 34); p.headPitch = 0.2
-        p.fl = V3(35, 6, 5); p.fr = V3(35, -6, 5); p.tailUp = 1.2; p.tailCurl = 0.1
+    /// Turning on the spot: the feet of one diagonal stay where they are on the ground while the body turns over them, and the other two step ahead.
+    /// step: how far it turns in one round of its feet. still: the part of the round a foot stands still.
+    private func tread(_ p: inout Pose, step: Float, still: Float, _ k: Float) {
+        let rounds = p.turn / step
+        func place(_ foot: inout V3, _ toes: inout Float, _ late: Float, _ point: Float) {
+            let u = frac(rounds + late), x = (u - still) / (1 - still), a = (x < 0 ? 1 - 2 * u / still : 2 * smooth(x) - 1) * step * still / 2 * k, up = x < 0 ? 0 : sin(.pi * x) * min(1, 2 * k)
+            foot = V3(foot.x * cos(a) - foot.y * sin(a), foot.x * sin(a) + foot.y * cos(a), foot.z + 13.7 * up); toes -= point * pow(up, 2.6)
+        }
+        place(&p.fl, &p.flToes, 0, 1.5); place(&p.fr, &p.frToes, 0.5, 1.5); place(&p.hl, &p.hlToes, 0.46, 2); place(&p.hr, &p.hrToes, 0.96, 2)
     }
 }

@@ -55,40 +55,44 @@ static class Toys
     /// The pose that goes with the toy.
     public static void Pose(this Plaything toy, ref Pose p, float t)
     {
-        float y = toy.At(t).p.y, z = toy.At(t).p.z;
-        p.tailBase = new V3(-13, 0, -4); p.tailUp = 0.35f; p.tailCurl = 0.1f; p.tailSide = sin(t * 5) * 0.6f; p.tailSideCurl = sin(t * 5 - 0.9f) * 0.12f;
+        const float floor = global::Pose.Floor; float y = toy.At(t).p.y, z = toy.At(t).p.z;
+        V3 root = new V3(-13, 0, -4); float up = 0.35f, curl = 0.1f, side = sin(t * 5) * 0.6f;
         switch (toy)
         {
             case Plaything.mouse:
             {
-                float u = t % 5.6f; p.tailBase = new V3(-11, 0, 5); p.tailUp = 1;
+                float u = t % 5.6f; root = new V3(-13, 0, 3); up = 1;
                 if (u < 2.8f)           // low in front, back end wiggling
                 {
                     float w = u > 1.7f ? 1 : 0.3f;
-                    p.hip = new V3(-15, sin(t * 17) * 2.6f * w, 33); p.chest = new V3(9, 0, 20); p.head = new V3(20, y * 0.22f, 35); p.headPitch = -0.12f; p.headYaw = y * 0.034f;
-                    p.fl = new V3(25, 6, 5); p.fr = new V3(25, -6, 5); p.tailSide = sin(t * 9) * 0.5f;
+                    p.hip = new V3(-18, sin(t * 17) * 2.6f * w, 34); p.chest = new V3(11, 0, 20); p.head = new V3(21, y * 0.22f, 39); p.headPitch = -0.12f; p.headYaw = y * 0.034f;
+                    p.fl = new V3(26, 7.5f, floor); p.fr = new V3(26, -7.5f, floor); side = sin(t * 9) * 0.5f;
                 }
                 else if (u < 3.1f)      // jump
                 {
                     p.lift = 15 * sin((u - 2.8f) / 0.3f * PI); p.squash = 0.07f;
-                    p.hip = new V3(-10, 0, 35); p.chest = new V3(15, 0, 33); p.head = new V3(28, 0, 49); p.headPitch = -0.25f; p.fl = new V3(36, 6, 20); p.fr = new V3(36, -6, 20);
+                    p.hip = new V3(-15, 0, 34); p.chest = new V3(18, 0, 32); p.head = new V3(29, 0, 54); p.headPitch = -0.25f; p.fl = new V3(36, 7, 20); p.fr = new V3(36, -7, 20); p.flToes = -0.2f; p.frToes = -0.2f;
                 }
                 else if (u < 4.6f)      // got it
                 {
                     float b = sin(t * 12) * 1.3f;
-                    p.hip = new V3(-13, 0, 36); p.chest = new V3(15, 0, 21); p.head = new V3(25, 0, 38 + b); p.headPitch = -0.3f + b * 0.04f; p.headRoll = sin(t * 6) * 0.12f;
-                    p.fl = new V3(42, 6, 7); p.fr = new V3(42, -6, 7); p.squash = u < 3.25f ? -0.1f : 0; p.tailSide = sin(t * 11) * 0.5f;
+                    p.hip = new V3(-18, 0, 36); p.chest = new V3(15, 0, 20); p.head = new V3(25.5f, 0, 39 + b); p.headPitch = -0.3f + b * 0.04f; p.headRoll = sin(t * 6) * 0.12f;
+                    p.fl = new V3(41, 6.5f, 7); p.fr = new V3(41, -6.5f, 7); p.squash = u < 3.25f ? -0.1f : 0; side = sin(t * 11) * 0.5f;
                 }
-                else { p.hip = new V3(-14, 0, 28); p.chest = new V3(6, 0, 29); p.head = new V3(17, 0, 51); p.headRoll = 0.2f; p.headPitch = -0.1f; p.fl = new V3(24, 7, 5); p.fr = new V3(20, -7, 5); }
+                else { p.hip = new V3(-17, 0, 29); p.chest = new V3(12, 0, 30); p.head = new V3(21, 0, 54); p.headRoll = 0.2f; p.headPitch = -0.1f; p.fl = new V3(24, 8.5f, floor); p.fr = new V3(20, -8.5f, floor); }
                 break;
             }
             case Plaything.feather:
             {
                 float c = t / 0.7f, q = frac(c); bool jump = (int)c % 4 == 3, left = y > 0;
-                p.hip = new V3(-9, 0, 18); p.chest = new V3(3, 0, 38); p.head = new V3(9, y * 0.18f, 63); p.hipR = 18; p.chestR = 14;
-                p.fl = new V3(13, 6, 5); p.fr = new V3(13, -6, 5); p.hl = new V3(3, 11, 5); p.hr = new V3(3, -11, 5); p.headYaw = y * 0.03f; p.headPitch = 0.1f + (z - 47) * 0.02f; p.headRoll = y * 0.01f;
-                if (jump && q < 0.6f) { float k = sin(q / 0.6f * PI); p.lift = 9 * k; p.hip.z += 8 * k; p.squash = 0.06f * k; p.fl = new V3(31, y + 5, z - 8); p.fr = new V3(31, y - 5, z - 8); }
-                else { var to = q < 0.45f ? new V3(30, y, z - 6 + 6 * cos(q / 0.45f * PI)) : new V3(23, left ? 8 : -8, 27); if (left) p.fl = to; else p.fr = to; }
+                p.hip = new V3(-7, 0, 16); p.chest = new V3(3.5f, 0, 38); p.head = new V3(10, y * 0.18f, 67); p.hipR = 1.41f; p.midR = 1.28f; p.chestR = 1.13f; p.bib = 0.4f;
+                p.fl = new V3(18, 8, floor); p.fr = new V3(18, -8, floor); p.hl = new V3(8, 17.5f, floor); p.hr = new V3(8, -17.5f, floor); p.headYaw = y * 0.03f; p.headPitch = 0.1f + (z - 47) * 0.02f; p.headRoll = y * 0.01f;
+                if (jump && q < 0.6f) { float k = sin(q / 0.6f * PI); p.lift = 9 * k; p.hip.z += 8 * k; p.squash = 0.06f * k; p.fl = new V3(31, y + 5, z - 8); p.fr = new V3(31, y - 5, z - 8); p.flToes = 0.6f; p.frToes = 0.6f; }
+                else
+                {
+                    bool hit = q < 0.45f; var to = hit ? new V3(30, y, z - 6 + 6 * cos(q / 0.45f * PI)) : new V3(23, left ? 8 : -8, 27); float toes = hit ? 0.5f : -0.5f;
+                    if (left) { p.fl = to; p.flToes = toes; } else { p.fr = to; p.frToes = toes; }
+                }
                 break;
             }
             case Plaything.fish:
@@ -98,13 +102,14 @@ static class Toys
                 {
                     float q = frac(u / 0.7f); bool left = (int)(u / 0.7f) % 2 == 0;
                     Crouch(ref p); p.head.z += (z - 6) * 0.35f; p.headPitch = -0.3f + (z - 6) * 0.025f;
-                    var paw = q < 0.25f ? new V3(38, left ? 3 : -3, 9) : new V3(28, left ? 7 : -7, 5 + 14 * smooth((q - 0.6f) / 0.3f)); if (left) p.fl = paw; else p.fr = paw;
+                    var paw = q < 0.25f ? new V3(38, left ? 3 : -3, 9) : new V3(28, left ? 7 : -7, floor + 14 * smooth((q - 0.6f) / 0.3f)); if (left) p.fl = paw; else p.fr = paw;
                 }
                 else if (u < 5.4f)      // on its back, hugging and kicking
                 {
                     float k = sin(t * 15) * 6;
-                    p.rollX = PI * 0.92f; p.lift = 2; p.hip = new V3(-16, 0, 33); p.chest = new V3(12, 0, 34); p.head = new V3(31, 0, 33); p.headPitch = -0.6f; p.headYaw = 0.3f;
-                    p.fl = new V3(13, 9, -4); p.fr = new V3(13, -9, -4); p.hl = new V3(-15 + k, 7, -2); p.hr = new V3(-15 - k, -7, -2); p.tailUp = 0; p.tailCurl = 0.03f; p.tailBase = new V3(-13, 0, 0);
+                    p.rollX = PI * 0.92f; p.lift = 2; p.hip = new V3(-18, 0, 33); p.chest = new V3(13, 0, 34); p.head = new V3(32, 0, 32); p.headPitch = -0.6f; p.headYaw = 0.3f;
+                    p.fl = new V3(10, 9, -1); p.fr = new V3(10, -9, -1); p.hl = new V3(-15 + k, 8, 3); p.hr = new V3(-15 - k, -8, 3); p.flToes = -0.7f; p.frToes = -0.7f; p.hlToes = -0.9f; p.hrToes = -0.9f;
+                    root = new V3(-14, 0, 0); up = 0; curl = 0.03f;
                 }
                 else Crouch(ref p);
                 break;
@@ -116,15 +121,16 @@ static class Toys
                 if (high) { p.head.z += (z - 8) * 0.3f; p.headPitch += (z - 8) * 0.022f; }
                 V3 hit = new V3(36, a * (12 - 10 * min(1, q / 0.25f)), 11), wait = new V3(30, -a * 13, 7 + 11 * smooth((q - 0.45f) / 0.3f));
                 if (q < 0.35f) { if (a > 0) p.fl = hit; else p.fr = hit; }
-                if (q > 0.45f) { if (a > 0) p.fr = wait; else p.fl = wait; }
+                if (q > 0.45f) { if (a > 0) { p.fr = wait; p.frToes = -0.4f; } else { p.fl = wait; p.flToes = -0.4f; } }
                 break;
             }
         }
+        p.Tail(root, up, curl, side, sin(t * 5 - 0.9f) * 0.12f);
     }
     static void Crouch(ref Pose p)
     {
-        p.hip = new V3(-11, 0, 18); p.chest = new V3(6, 0, 30); p.head = new V3(17, 0, 50); p.hipR = 18; p.chestR = 14; p.headPitch = -0.22f;
-        p.fl = new V3(19, 7, 5); p.fr = new V3(19, -7, 5); p.hl = new V3(-1, 11, 5); p.hr = new V3(-1, -11, 5);
+        const float floor = global::Pose.Floor; p.hip = new V3(-11, 0, 17); p.chest = new V3(6, 0, 30); p.head = new V3(18, 0, 54); p.hipR = 1.35f; p.midR = 1.24f; p.chestR = 1.1f; p.bib = 0.6f; p.headPitch = -0.22f;
+        p.fl = new V3(19, 8, floor); p.fr = new V3(19, -8, floor); p.hl = new V3(1, 16, floor); p.hr = new V3(1, -16, floor);
     }
     public static bool Happy(this Plaything toy, float t) => toy == Plaything.mouse ? t % 5.6f > 3.2f && t % 5.6f < 4.6f : toy == Plaything.fish && t % 6.4f > 2.6f && t % 6.4f < 5.3f;
 
@@ -132,7 +138,7 @@ static class Toys
     public static void Draw(Graphics g, Animator a)
     {
         var s = a.toy.At(a.toyTime); float h = a.heading, k = a.toyShow;
-        PointF On(V3 v) => new PointF(120 + v.x * cos(h) - v.y * sin(h), 58 + (v.x * sin(h) + v.y * cos(h)) * 0.42f + v.z * 0.9075f);
+        PointF On(V3 v) => new PointF(120 + v.x * cos(h) - v.y * sin(h), 58 + (v.x * sin(h) + v.y * cos(h)) * Rig.CamS + v.z * Rig.CamC);
         PointF p = On(s.p), low = On(new V3(s.p.x, s.p.y, 0)); float far = max(0.4f, 1 - s.p.z / 90), w = a.toy == Plaything.fish ? 26 : 19;
         using (var b = new SolidBrush(Color.FromArgb((int)(clamp01(0.15f * k * far) * 255), 0, 0, 0))) g.FillEllipse(b, low.X - w / 2 * far + 2, low.Y - 4, w * far, 6.5f * far);
         if (a.toy == Plaything.feather)     // the string goes up and fades

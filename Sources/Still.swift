@@ -15,9 +15,10 @@ enum Still {
             return c.makeImage()
         }
         var p = a.pose; tweak?(&p)
-        let f = buildRig(p, style: s, heading: heading + a.spin, eyes: a.eyes, spinner: act == .loading ? frac(t) : -1, time: t, shadow: shadow, wind: a.wind)
+        let f = a.rig(s, pose: p, spinner: frac(t), shadow: shadow)
+        Effects.wave(c, a); let far = a.tapping && sin(heading) > 0.1; if far { Effects.draw(c, a, f, s, bones: bones) }
         if let g = Renderer.shared.image(f, crop: crop, scale: scale) { c.draw(g, in: crop) }
-        Effects.draw(c, a, f, s, bones: bones)
+        if !far { Effects.draw(c, a, f, s, bones: bones) }
         return c.makeImage()
     }
 
@@ -25,7 +26,11 @@ enum Still {
     static func head(_ s: Style, px: CGFloat) -> CGImage? {
         if s.animal == .picture { return Sticker.image(s) }
         let tall: CGFloat = s.animal == .bunny ? 106 : 78, side = tall
-        return image(s, act: .sit, heading: -1.75, scale: px / side, crop: CGRect(x: 120 - side / 2, y: 58 + 34, width: side, height: side), shadow: 0) { $0.headPitch = 0.3; $0.headRoll = 0.1; $0.eyeOpen = 1; $0.earBack = 0 }
+        return image(s, act: .sit, t: 1, heading: -1.75, scale: px / side, crop: CGRect(x: 120 - side / 2, y: 58 + 34, width: side, height: side), shadow: 0) { face(&$0) }
+    }
+    /// Looks at the viewer, both ears up, the tail out of the picture.
+    private static func face(_ p: inout Pose) {
+        p.headYaw = 0; p.headPitch = 0.3; p.headRoll = 0.1; p.eyeOpen = 1; p.earBack = 0; p.earOut = 0; p.earSide = 0; p.tail1 = p.tail0; p.tail2 = p.tail0; p.tail3 = p.tail0
     }
 
     /// The head in a round badge. Its middle is the picture's middle, so text beside it lines up.
@@ -36,7 +41,7 @@ enum Still {
         if s.animal == .picture { if let i = Sticker.image(s) { c.draw(i, in: r.insetBy(dx: r.width * 0.12, dy: r.width * 0.12)) } }
         else {
             let side: CGFloat = s.animal == .bunny ? 124 : 96, y: CGFloat = s.animal == .bunny ? 78 : 74
-            if let i = image(s, act: .sit, heading: -1.75, scale: CGFloat(px) / side, crop: CGRect(x: 120 - side / 2, y: y, width: side, height: side), shadow: 0, tweak: { $0.headPitch = 0.3; $0.headRoll = 0.1; $0.eyeOpen = 1; $0.earBack = 0; $0.tailSide = 0; $0.tailUp = 0 }) { c.draw(i, in: r) }
+            if let i = image(s, act: .sit, t: 1, heading: -1.75, scale: CGFloat(px) / side, crop: CGRect(x: 120 - side / 2, y: y, width: side, height: side), shadow: 0, tweak: { face(&$0) }) { c.draw(i, in: r) }
         }
         return c.makeImage()
     }
@@ -52,7 +57,7 @@ enum Still {
         if s.animal == .picture { if let i = Sticker.image(s) { c.draw(i, in: r.insetBy(dx: 110, dy: 110)) } }
         else {
             let side: CGFloat = s.animal == .bunny ? 132 : 95
-            if let i = image(s, act: .sit, heading: -1.85, scale: 824 * S / side * 1, crop: CGRect(x: 120 - side / 2, y: 58 + 22, width: side, height: side), shadow: 0, tweak: { $0.headRoll = 0.1; $0.headPitch = 0.3; $0.tailSide = 0; $0.tailUp = 0; $0.eyeOpen = 1; $0.earBack = 0 }) { c.draw(i, in: r) }
+            if let i = image(s, act: .sit, t: 1, heading: -1.85, scale: 824 * S / side * 1, crop: CGRect(x: 120 - side / 2, y: 58 + 22, width: side, height: side), shadow: 0, tweak: { face(&$0) }) { c.draw(i, in: r) }
         }
         return c.makeImage()
     }
@@ -67,8 +72,8 @@ enum Still {
                 let f = Follower(), p = Powers(); f.size = k; f.jump(to: CGPoint(x: 60, y: 90)); let dt = 1 / 60.0, end = col == 1 ? 70 : 34
                 for i in 0..<end {
                     var m = MouseSample(); m.p = col == 1 ? CGPoint(x: 260, y: 90) : CGPoint(x: 60 + CGFloat(i) * 12.5, y: 95 + 45 * sin(CGFloat(i) * 0.12)); if col == 1 { m.leftClicks = i == 60 ? 1 : 0; if i == 0 { f.jump(to: CGPoint(x: 230, y: 90)) } }
-                    f.step(dt, m); let h = CGFloat(f.anim.heading)
-                    p.step(dt, s.power, style: s, feet: f.pos, k: k, act: f.anim.act, cue: f.cue, paw: CGPoint(x: f.pos.x + cos(h) * 33 * k, y: f.pos.y + sin(h) * 14 * k))
+                    f.step(dt, m); let g = Follower.paw(f.anim.heading, k)
+                    p.step(dt, s.power, style: s, feet: f.pos, k: k, act: f.anim.act, cue: f.cue, paw: CGPoint(x: f.pos.x + g.x, y: f.pos.y + g.y))
                 }
                 let view = CGRect(x: 0, y: 0, width: 520, height: 260), o = CGPoint(x: CGFloat(col) * 520, y: y0)
                 if let g = SparkRenderer.shared.image(p.sparks(s, k: k), view, scale: 1) { c.draw(g, in: view.offsetBy(dx: o.x, dy: o.y)) }
@@ -102,7 +107,7 @@ enum Still {
     static func sheet(_ path: String) {
         let acts: [(Act, [Float])] = [(.idle, [0, 0.6, 1.2, 1.7]), (.walk, [0, 0.15, 0.3, 0.45]), (.run, [0, 0.1, 0.2, 0.3]), (.sit, [0, 0.8, 1.6, 2.4]), (.loading, [0, 0.4, 0.9, 1.3]), (.sleep, [0.6, 1.5, 2.4, 3.3]),
             (.leftPaw, [0.03, 0.12, 0.2, 0.4]), (.rightPaw, [0.03, 0.12, 0.2, 0.4]), (.bothPaws, [0.03, 0.12, 0.2, 0.4]), (.fall, [0.2, 0.5, 1.4, 2.4]), (.purr, [0.2, 0.7, 1.0, 1.5]), (.stretch, [0.1, 0.3, 0.6, 1.0]),
-            (.meow, [0.08, 0.3, 0.6, 1.0]), (.roll, [0, 0.3, 0.7, 1.0]), (.drag, [0, 0.2, 0.4, 0.6]), (.wake, [0.05, 0.3, 0.5, 0.8])]
+            (.meow, [0.08, 0.3, 0.6, 1.0]), (.roll, [0, 0.3, 0.7, 1.0]), (.drag, [0, 0.2, 0.4, 0.6]), (.wake, [0.5, 0.9, 1.6, 2.1])]
         let cw = 200, chh = 184, W = cw * 8 , H = chh * 13
         guard let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
         c.setFillColor(NSColor(hex: "E8E8E8").cgColor); c.fill(CGRect(x: 0, y: 0, width: W, height: H))
@@ -110,7 +115,7 @@ enum Still {
         for (n, a) in acts.enumerated() { for (k, t) in a.1.enumerated() { put(image(Style.builtins[0], act: a.0, t: t, scale: 1), (n % 2) * 4 + k, n / 2) } }
         for k in 0..<8 { put(image(Style.builtins[0], act: .walk, t: 0.2, heading: Float(k) * .pi / 4, scale: 1), k, 8) }
         for k in 0..<8 { put(image(Style.builtins[1], act: .walk, t: 0.2, heading: Float(k) * .pi / 4, scale: 1), k, 9) }
-        for (k, s) in Style.builtins.prefix(12).enumerated() { put(image(s, act: k < 8 ? .idle : .sit, scale: 1), k % 8, 10 + k / 8) }
+        for (k, s) in Style.builtins.prefix(12).enumerated() { put(image(s, act: k < 8 ? .idle : .sit, t: 1, scale: 1), k % 8, 10 + k / 8) }
         for k in 0..<4 { put(image(Style.builtins[k + 6], act: .walk, t: 0.2, heading: -0.6, scale: 1), 4 + k, 11) }
         for k in 0..<8 { put(image(Style.builtins[k + 2 > 10 ? k : k + 2], act: [.sit, .sleep, .meow, .run][k % 4], t: 1 * (k % 4 == 2 ? 0.3 : 1.5), scale: 1, bones: k == 7), k, 12) }
         if let i = c.makeImage() { png(i, path) }

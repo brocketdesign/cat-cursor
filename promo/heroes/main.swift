@@ -83,8 +83,8 @@ final class Hero {
         var m = MouseSample(); ptr = path(t); m.p = ptr
         if done < taps.count, t >= taps[done].0 { switch taps[done].1 { case 0: m.leftClicks = 1; case 1: m.rightClicks = 1; default: m.otherClicks = 1 }; done += 1 }
         if let w = talk, !talked, t >= w { talked = true; m.volume = 0.75 }
-        f.step(dt, m); let h = CGFloat(f.anim.heading)
-        p.step(dt, s.power, style: s, feet: f.pos, k: k * 1.12, act: f.anim.act, cue: f.cue, paw: CGPoint(x: f.pos.x + cos(h) * 33 * k, y: f.pos.y + sin(h) * 14 * k))
+        f.step(dt, m); let g = Follower.paw(f.anim.heading, k)
+        p.step(dt, s.power, style: s, feet: f.pos, k: k * 1.12, act: f.anim.act, cue: f.cue, paw: CGPoint(x: f.pos.x + g.x, y: f.pos.y + g.y))
     }
 }
 struct Cam { var x: CGFloat = 0, y: CGFloat = 110, z: CGFloat = 4.4 }

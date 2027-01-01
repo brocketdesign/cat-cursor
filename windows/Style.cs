@@ -15,13 +15,13 @@ sealed class Style
     public string id = Guid.NewGuid().ToString().ToUpperInvariant(), name = "Midnight";
     public Animal animal = Animal.cat;
     public Pattern pattern = Pattern.solid;
-    public string fur = "050505", fur2 = "2A2A2A", eye = "E5B437", pupil = "050505";
+    public string fur = "050505", fur2 = "2A2A2A", eye = "EAB73C", pupil = "050505";
     public float pupilSize = 0.68f, eyeSize = 1;
     public string outline = "FAFAF7";
     public float outlineWidth = 1;
-    public string inner = "161616";
+    public string inner = "050505";
     public bool nose = false;
-    public string accent = "E5B437";
+    public string accent = "EAB73C";
     public Accessory accessory = Accessory.none;
     public string accessoryColor = "D8392F";
     public float chub = 1, head = 1, ears = 1, tail = 1, fluff = 1;
@@ -33,7 +33,7 @@ sealed class Style
     public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!" }[(int)a];
 
     public static readonly Style[] Builtins = {
-        new Style { id = "midnight" },
+        new Style { id = "midnight", pupilSize = 0.7f, outline = "F6F6F3" },
         new Style { id = "marmalade", name = "Marmalade", pattern = Pattern.tabby, fur = "F08C2E", fur2 = "B9531A", eye = "FFFFFF", pupil = "1A1210", pupilSize = 0.84f, inner = "F6B07A" },
         new Style { id = "tuxedo", name = "Tuxedo", pattern = Pattern.tuxedo, fur = "17181C", fur2 = "FBFAF6", eye = "8CCB5E", pupil = "0B0B0B", pupilSize = 0.7f, outline = "D9DCE3", inner = "E9A7A7", nose = true, accessory = Accessory.bow },
         new Style { id = "calico", name = "Calico", pattern = Pattern.patches, fur = "FBF5EA", fur2 = "E58A3A", eye = "5B9E6B", pupil = "171310", pupilSize = 0.74f, outline = "C9BBA6", inner = "F2B6AC", nose = true },

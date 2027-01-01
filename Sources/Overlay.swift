@@ -56,7 +56,7 @@ final class Overlay: NSObject {
     private let dotWin = overlayWindow(CGSize(width: 96, height: 96), level: 2002)
     private let dot = CALayer(), glyph = CALayer()
     private var link: CADisplayLink?, before: CFTimeInterval = 0, slow: Double = 0, tick = 0
-    private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
+    private var clicks = Clicks([0, 0, 0]), keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
     private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, observers: [NSObjectProtocol] = []
     private var arrowSig = "", glyphSig = ""
     let yarn = Yarn(), power = PowerLayer()
@@ -79,13 +79,16 @@ final class Overlay: NSObject {
     func start() {
         guard !running else { return }
         running = true; before = 0
-        counts = readCounts(); keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+        clicks = Clicks(readCounts()); keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
         volume = SystemVolume.read(); arrowSig = Self.signature(NSCursor.arrow)
         follower.jump(to: CGPoint(x: NSEvent.mouseLocation.x + 60, y: NSEvent.mouseLocation.y + 30))
         win.orderFrontRegardless(); dotWin.orderFrontRegardless()
         let onScroll: (NSEvent) -> Void = { [weak self] e in self?.scroll += e.scrollingDeltaY == 0 ? e.scrollingDeltaX : e.scrollingDeltaY }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: onScroll) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { onScroll($0); return $0 }) { monitors.append(l) }
+        let down: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown], onClick: (NSEvent) -> Void = { [weak self] e in self?.clicks.hear(e.type == .leftMouseDown ? 0 : e.type == .rightMouseDown ? 1 : 2); self?.wake() }
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: down, handler: onClick) { monitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: down, handler: { onClick($0); return $0 }) { monitors.append(l) }
         let nc = NSWorkspace.shared.notificationCenter
         observers = [nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
                      nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) }]
@@ -109,11 +112,10 @@ final class Overlay: NSObject {
     }
     private static func signature(_ c: NSCursor) -> String { "\(c.image.size)\(c.hotSpot)" }
 
-    private func sample() -> MouseSample {
+    private func sample(_ dt: Double) -> MouseSample {
         var m = MouseSample(); m.p = NSEvent.mouseLocation
         let b = NSEvent.pressedMouseButtons; m.left = b & 1 != 0; m.right = b & 2 != 0; m.other = b & 4 != 0
-        let c = readCounts()
-        m.leftClicks = Int(c[0] &- counts[0]); m.rightClicks = Int(c[1] &- counts[1]); m.otherClicks = Int(c[2] &- counts[2]); counts = c
+        let c = clicks.take(readCounts(), dt); m.leftClicks = c[0]; m.rightClicks = c[1]; m.otherClicks = c[2]
         m.scroll = scroll; scroll = 0; m.volume = volumeEvent; volumeEvent = nil
         m.busy = CACurrentMediaTime() < busyUntil; m.small = menuOpen
         m.typed = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown) != keys
@@ -143,12 +145,18 @@ final class Overlay: NSObject {
         }
     }
 
-    @objc private func frame(_ l: CADisplayLink) {
-        let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : min(0.05, now - before); before = now
+    @objc private func frame(_ l: CADisplayLink) { if l.timestamp > before { advance(l, l.timestamp) } }
+    /// A click while the frame rate is low: answer it now, not at the next slow frame.
+    private func wake() {
+        guard script == nil, let l = link, (l.preferredFrameRateRange.preferred ?? 60) < 60 else { return }
+        advance(l, CACurrentMediaTime())
+    }
+    private func advance(_ l: CADisplayLink, _ now: CFTimeInterval) {
+        let dt = before == 0 ? 1 / 60.0 : max(0.001, min(0.05, now - before)); before = now
         tick += 1; slow += dt
         if slow > 0.2 { slow = 0; if script == nil { slowPoll() } }
         var m: MouseSample
-        if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
+        if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample(dt) }
 
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
@@ -181,8 +189,8 @@ final class Overlay: NSObject {
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
         // Napping costs next to nothing: drop the frame rate when little is happening.
-        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing && follower.anim.act != .play
-        let want: Float = follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : 60)
+        let quiet = follower.idle > 1.5 && follower.anim.calm && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing
+        let want: Float = follower.anim.act == .sleep && follower.anim.calm && follower.idle > 45 ? 15 : (quiet ? 30 : 60)
         if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
     }
 

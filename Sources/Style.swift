@@ -37,15 +37,15 @@ struct Style: Codable, Identifiable, Equatable {
     var pattern = Pattern.solid
     var fur = "050505"
     var fur2 = "2A2A2A"
-    var eye = "E5B437"
+    var eye = "EAB73C"
     var pupil = "050505"
     var pupilSize: Float = 0.68
     var eyeSize: Float = 1
     var outline = "FAFAF7"
     var outlineWidth: Float = 1
-    var inner = "161616"
+    var inner = "050505"
     var nose = false
-    var accent = "E5B437"
+    var accent = "EAB73C"
     var accessory = Accessory.none
     var accessoryColor = "D8392F"
     var chub: Float = 1
@@ -60,7 +60,7 @@ struct Style: Codable, Identifiable, Equatable {
     var power: Power { get { hero ?? .none } set { hero = newValue == .none ? nil : newValue } }
 
     static let builtins: [Style] = [
-        Style(id: "midnight"),
+        Style(id: "midnight", pupilSize: 0.7, outline: "F6F6F3"),
         Style(id: "marmalade", name: "Marmalade", pattern: .tabby, fur: "F08C2E", fur2: "B9531A", eye: "FFFFFF", pupil: "1A1210", pupilSize: 0.84, inner: "F6B07A", nose: false),
         Style(id: "tuxedo", name: "Tuxedo", pattern: .tuxedo, fur: "17181C", fur2: "FBFAF6", eye: "8CCB5E", pupil: "0B0B0B", pupilSize: 0.7, outline: "D9DCE3", inner: "E9A7A7", nose: true, accessory: .bow),
         Style(id: "calico", name: "Calico", pattern: .patches, fur: "FBF5EA", fur2: "E58A3A", eye: "5B9E6B", pupil: "171310", pupilSize: 0.74, outline: "C9BBA6", inner: "F2B6AC", nose: true),

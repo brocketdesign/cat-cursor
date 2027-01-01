@@ -2,7 +2,14 @@ using System;
 using System.Runtime.InteropServices;
 
 [StructLayout(LayoutKind.Sequential)]
-struct V2 { public float x, y; public V2(float x, float y) { this.x = x; this.y = y; } }
+struct V2
+{
+    public float x, y;
+    public V2(float x, float y) { this.x = x; this.y = y; }
+    public static V2 operator +(V2 a, V2 b) => new V2(a.x + b.x, a.y + b.y);
+    public static V2 operator -(V2 a, V2 b) => new V2(a.x - b.x, a.y - b.y);
+    public static V2 operator *(V2 a, float k) => new V2(a.x * k, a.y * k);
+}
 
 [StructLayout(LayoutKind.Sequential)]
 struct V3
@@ -15,6 +22,7 @@ struct V3
     public float Length => (float)Math.Sqrt(x * x + y * y + z * z);
     public V3 Unit => this * (1 / Length);
     public static V3 Cross(V3 a, V3 b) => new V3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+    public static float Dot(V3 a, V3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
     public static V3 Mix(V3 a, V3 b, float t) => a + (b - a) * t;
 }
 
@@ -24,6 +32,10 @@ struct V4
     public float x, y, z, w;
     public V4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
     public V4(V3 v, float w) : this(v.x, v.y, v.z, w) { }
+    public V3 xyz => new V3(x, y, z);
+    public static V4 operator +(V4 a, V4 b) => new V4(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w);
+    public static V4 operator -(V4 a, V4 b) => new V4(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
+    public static V4 operator *(V4 a, float k) => new V4(a.x * k, a.y * k, a.z * k, a.w * k);
 }
 
 static class M
@@ -38,6 +50,7 @@ static class M
     public static float clamp01(float x) => clamp(x, 0, 1);
     public static float smooth(float x) { float t = clamp01(x); return t * t * (3 - 2 * t); }
     public static float frac(float x) => x - (float)Math.Floor(x);
+    public static float mix(float a, float b, float t) => a + (b - a) * t;
     public static float wrapAngle(float a) { float x = a % (2 * PI); if (x > PI) x -= 2 * PI; if (x < -PI) x += 2 * PI; return x; }
     public static float hypot(float a, float b) => (float)Math.Sqrt(a * a + b * b);
     public static double hypot(double a, double b) => Math.Sqrt(a * a + b * b);

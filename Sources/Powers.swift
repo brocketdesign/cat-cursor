@@ -254,7 +254,7 @@ final class PowerLayer {
     init() { win.contentView = view }
     var windowNumber: Int { win.windowNumber }
     func step(_ dt: Double, _ s: Style, _ f: Follower, k: CGFloat, alpha: CGFloat) {
-        let a = f.anim, h = CGFloat(a.heading), paw = CGPoint(x: f.pos.x + cos(h) * 33 * k, y: f.pos.y + sin(h) * 33 * 0.42 * k)
+        let a = f.anim, g = Follower.paw(a.heading, k), paw = CGPoint(x: f.pos.x + g.x, y: f.pos.y + g.y)
         powers.step(dt, s.animal == .picture ? .none : s.power, style: s, feet: f.pos, k: k, act: a.act, cue: f.cue, paw: paw, quiet: alpha < 0.5)
         if powers.empty { if showing { showing = false; win.orderOut(nil) }; return }
         guard let scr = NSScreen.screens.first(where: { $0.frame.contains(f.pos) }) ?? (showing ? nil : NSScreen.main) else { return }
