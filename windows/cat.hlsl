@@ -20,12 +20,25 @@ float smin(float a, float b, float k) { if (k < .01) return min(a, b); float h =
 float cover(float d, float aa) { return clamp(.5 - d / aa, 0.0, 1.0); }
 float hash(float2 p) { return frac(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
 
+// The smoky coat away from the head: x how white, y how light the grey is, with soft strands along long fur.
+float2 smoky(int part, float T, float dorsal, float hair) {
+    float m = 1, back = 1;
+    if (part == 0) { m = smoothstep(.02, -.62, dorsal); back = lerp(.82, 1.02, smoothstep(-.05, .40, T)); }
+    else if (part == 1) m = max(smoothstep(.15, -.35, dorsal), smoothstep(.30, .75, T));                      // the white collar behind the head
+    else if (part == 3) m = smoothstep(-.05, .30, T);
+    else if (part == 5) { m = smoothstep(.16, .52, T); back = .84; }
+    else if (part == 9) { m = 0; back = lerp(.78, 1.02, smoothstep(.0, .45, T)); }
+    float flow = part == 9 ? dorsal * 7 + T * 15 : T * 21 + dorsal * 4;
+    return float2(m, back * (1 + hair * .045 * (sin(flow + 1.6 * sin(flow * .37)) + .5 * sin(flow * 2.3 + 1))));
+}
+
 float4 shade(float2 at) {
     float s = u.view.x, aa = 1.3 / s;
     float2 p = float2(at.x, u.view.y - at.y) / s;
     int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
-    float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
+    float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1), side = nrm;
+    float hair = u.headF.w; float3 mix = float3(0, 0, 0); bool blend = int(u.p1.x) == 8;
     [loop] for (int i = 0; i < n; i++) {
         Prim q = pr[i];
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
@@ -33,20 +46,23 @@ float4 shade(float2 at) {
         float2 ba = q.b.xy - q.a.xy; float t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
         float r = lerp(q.a.w, q.b.w, t), z = lerp(q.a.z, q.b.z, t);
         int part = int(q.info.x);
-        if (d < nearest) { nearest = d; near = i; nt = t; }
-        if (d < 0) {
-            float2 off = p - lerp(q.a.xy, q.b.xy, t); float h = sqrt(max(r * r - dot(off, off), 0.0));
+        bool tuft = part != 8 && q.info.w > 4;                                  // only shapes the edge; its colour comes from the body part beside it
+        float2 off = p - lerp(q.a.xy, q.b.xy, t);
+        if (d < nearest && !tuft) { nearest = d; near = i; nt = t; side = float3(off / max(length(off), .01), 0); }
+        if (d < 0 && !tuft) {
+            float h = sqrt(max(r * r - dot(off, off), 0.0));
             float zz = z + h;
             if (zz > best) { best = zz; win = i; wt = t; nrm = float3(off, h) / r; }
+            if (blend && part <= 7 && part != 2) mix += float3(smoky(part, lerp(q.info.y, q.info.z, t), dot(float3(off, h) / r, q.up.xyz), hair), 1) * exp(zz * .32);       // no seams between body and legs
         }
-        if (part == 2) { if (d < dh) { dh = d; headZ = z; } }
+        if (part == 2 && !tuft) { if (d < dh) { dh = d; headZ = z; } }
         if ((part == 4 || part == 6) && d > 0 && d < dl) { dl = d; legZ = z; }
         if (part == 8) { if (q.info.w > 0) dEar = min(dEar, d); else dEar2 = min(dEar2, d); }
         // The shadow lies on the ground, so it is as squashed as the ground is.
         float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
         S = smin(S, ds, 6); if (part == 7) contact = min(contact, ds);
     }
-    if (best < -9e3) { win = near; wt = nt; }
+    if (best < -9e3) { win = near; wt = nt; if (hair > 0) nrm = side; }
     Prim w = pr[win];
     int part = int(w.info.x), pat = int(u.p1.x);
     float T = lerp(w.info.y, w.info.z, wt), dorsal = dot(nrm, w.up.xyz);
@@ -95,10 +111,44 @@ float4 shade(float2 at) {
             m = r > .3 ? 1 - smoothstep(.2, .28, length(o - (r - .5) * .3)) : 0;
             if (part == 2 && f > .3 && uu < .25) m = 0;
             if (part == 7) m = 0;
+        } else if (pat == 8) {                                                 // smoky: grey back, white underneath, a dark mask with a white blaze
+            float back = 1;                                                    // how light the grey is here
+            if (part == 9 || (part <= 7 && part != 2)) { float2 c = part < 9 && mix.z > 0 ? mix.xy / mix.z : smoky(part, T, dorsal, hair); m = c.x; back = c.y; }
+            if (part == 8) back = lerp(.80, .62, smoothstep(.10, .55, T));
+            if (part == 2) {
+                back = .80;
+                if (hh > 0) {
+                    float a = abs(l), front = smoothstep(-.15, .35, f);
+                    back = lerp(.80, .74, front * smoothstep(-.35, .25, uu));
+                    back = lerp(back, .50, front * smoothstep(.62, .22, length(float2((a - .42) * .95, uu - .02))));                    // darkest around the eyes
+                    [unroll] for (int k = 0; k < 2; k++) back = lerp(back, .58, front * smoothstep(.09, .02, abs(a - (k == 0 ? .10 : .34) - uu * .08)) * smoothstep(.30, .42, uu) * smoothstep(.98, .80, uu));    // stripes on the forehead
+                    float muzzle = length(float2(a * .92, (uu + .64) * (uu < -.64 ? .7 : 1.0))) - .50, blaze = max(a - lerp(.15, .035, smoothstep(-.2, .42, uu)), max(uu - .42, -.6 - uu));
+                    m = front * smoothstep(.05, -.04, min(muzzle, blaze));
+                    [unroll] for (int j = 0; j < 3; j++) {                      // whiskers, seen where they cross the grey cheeks
+                        float2 q = float2(a, uu) - float2(.34, -.36 - .06 * j), dir = normalize(float2(1, .20 - .26 * j)); float along = dot(q, dir);
+                        m = max(m, front * .8 * cover(abs(cross2(dir, q) + along * along * .10) - .010, aa / u.headC.w) * step(0.0, along) * step(along, .62));
+                    }
+                }
+            }
+            col *= back;
+        } else if (pat == 6 || pat == 7) {                                     // hero suit
+            if (part <= 1 || (part >= 3 && part <= 7)) m = 1;
+            if (part == 2 && hh > 0 && f > 0) {
+                float se = aa / u.headC.w;
+                if (pat == 6) m = cover(max(abs(uu - .03) - .27 + .10 * abs(l) - .05 * smoothstep(.12, .0, abs(l)), abs(l) - .93), se * 1.5);   // eye mask
+                else m = 1 - cover(length(float2(l * .92, uu + .62)) - .46, se * 1.5);                       // hood, open around the mouth
+            } else if (part == 2 && pat == 7) m = 1;
+            if (part == 2 && pat == 6 && hh > 0 && f <= 0) m = 1 - smoothstep(.08, .12, abs(uu - .03));       // the mask's band goes round
+            if (part == 8 && pat == 7) m = 1;
         }
         col = lerp(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
-        if (u.p3.z == 1 && part == 7) col = u.inner.rgb;                       // fox socks
+        if (pat == 6 || pat == 7) {                                            // boots and belt in the cape's colour
+            float ac = part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
+            col = lerp(col, u.acc.rgb, ac);
+        }
+        if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;                       // fox socks
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
+        if (hair > 0 && !blend && (part <= 1 || part == 3 || part == 5 || part == 9)) col *= smoky(part, T, dorsal, hair).y / smoky(part, T, dorsal, 0).y;      // long fur on other coats
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
             col = lerp(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
@@ -176,5 +226,7 @@ float4 shade(float2 at) {
 float4 fs(float4 pos : SV_Position) : SV_Target {
     float4 c = shade(pos.xy); float3 e = fwidth(c.rgb);
     if (max(e.x, max(e.y, e.z)) < .06) return c;
-    return (shade(pos.xy + float2(-.125, -.375)) + shade(pos.xy + float2(.375, -.125)) + shade(pos.xy + float2(-.375, .125)) + shade(pos.xy + float2(.125, .375))) * .25;
+    // A loop, because written out the compiler needs four times as long.
+    float4 sum = 0; [loop] for (int i = 0; i < 4; i++) sum += shade(pos.xy + (i == 0 ? float2(-.125, -.375) : i == 1 ? float2(.375, -.125) : i == 2 ? float2(-.375, .125) : float2(.125, .375)));
+    return sum * .25;
 }

@@ -60,6 +60,7 @@ static class Toy
             case "ears": { double t = 30 - 25 * f; foreach (double x in new[] { 14.0, 38 }) { var e = Poly(x - 9, 42, x, t, x + 9, 42); g.DrawGeometry(null, Line(shade, 6), e); g.DrawGeometry(fur, Line(fur, 4), e); g.DrawGeometry(B(s.inner), null, Poly(x - 4, 40, x, t + 10, x + 4, 40)); } break; }
             case "tail": { var p = Curve(10, 42, 14 + 22 * f, 46, 22 + 22 * f, 40 - 10 * f, 18 + 18 * f, 34 - 26 * f); g.DrawGeometry(null, Line(shade, 9.5), p); g.DrawGeometry(null, Line(fur, 8), p); break; }
             case "fluff": { var p = Curve(13, 40, 32, 43, 39, 30, 32, 15); g.DrawGeometry(null, Line(shade, 6.5 + 17 * f), p); g.DrawGeometry(null, Line(fur, 5 + 17 * f), p); g.DrawLine(Line(two, 3 + 14 * f), new Point(33, 18), new Point(32, 14)); break; }
+            case "hair": for (int i = 0; i < 12; i++) { double a = i * Math.PI / 6, z = 14 + 9 * f; var p = Poly(26 + 12 * Math.Cos(a - 0.26), 26 + 12 * Math.Sin(a - 0.26), 26 + z * Math.Cos(a), 26 + z * Math.Sin(a), 26 + 12 * Math.Cos(a + 0.26), 26 + 12 * Math.Sin(a + 0.26)); g.DrawGeometry(null, Line(shade, 2.5), p); g.DrawGeometry(fur, Line(fur, 1), p); } Oval(fur, null, 26, 26, 14, 14); break;
             case "edge": { double r = 13 + 4 * f; Oval(null, Line(B("000000", 0.22), 2.5 + 8 * f), 26, 26, r, r); Oval(null, Line(B(s.outline), 1 + 8 * f), 26, 26, r, r); Oval(fur, null, 26, 26, 12, 12); break; }
             case "size": Paw(0.45 + 0.6 * f); break;
             case "opacity": g.PushOpacity(0.15 + 0.85 * f); Paw(0.95); g.Pop(); break;

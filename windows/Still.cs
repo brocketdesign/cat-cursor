@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 
 /// Draws one live character, or a still picture of one: gallery, icons, test sheets.
 static class Still
@@ -11,11 +12,11 @@ static class Still
     public static readonly RectangleF Whole = new RectangleF(0, 0, 240, 220);
 
     /// Draws the character as it is right now. (ox, oy) is the canvas point at the bottom left corner of the picture.
-    public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false)
+    public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false, List<Spark> sparks = null)
     {
         bool pic = s.animal == Animal.picture;
-        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time);
-        if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
+        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time, 1, a.wind);
+        if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy, sparks);
         if (!pic && !bones && !Effects.Active(a)) return;
         using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic); }
     }
@@ -34,11 +35,33 @@ static class Still
             }
             else
             {
-                var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow);
+                var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow, a.wind);
                 Renderer.Shared.Draw(f, to, scale, r.X, r.Y);
                 using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, h, scale, r.X, r.Y); Effects.Draw(g, a, f, s, bones); }
             }
             return new Bitmap(to.bmp);      // a copy that owns its memory
+        }
+    }
+
+    /// Test sheet: every hero running, tapping and resting, on light and dark.
+    public static void Heroes(string path)
+    {
+        var list = Style.Builtins.Where(x => x.hero != Power.none).ToList(); const double k = 0.9;
+        using (var all = new Bitmap(1560, 260 * list.Count, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(all)) using (var light = new SolidBrush(Style.Rgb("F4F4F2"))) using (var dark = new SolidBrush(Style.Rgb("23252B")))
+        {
+            for (int n = 0; n < list.Count; n++) for (int col = 0; col < 3; col++)
+            {
+                var s = list[n]; g.FillRectangle(col < 2 ? light : dark, col * 520, n * 260, 520, 260);
+                var f = new Follower { size = k }; var p = new Powers(); f.jump(new P2(col == 1 ? 230 : 60, 90));
+                for (int i = 0; i < (col == 1 ? 70 : 34); i++)
+                {
+                    var m = new MouseSample { p = col == 1 ? new P2(260, 90) : new P2(60 + i * 12.5, 95 + 45 * Math.Sin(i * 0.12)), leftClicks = col == 1 && i == 60 ? 1 : 0 };
+                    f.step(1 / 60.0, m); double h = f.anim.heading; p.Step(1 / 60.0, s.hero, s, f.pos, k, f.anim.act, f.cue, new P2(f.pos.x + Math.Cos(h) * 33 * k, f.pos.y + Math.Sin(h) * 14 * k));
+                }
+                using (var back = new Surface(520, 260)) { Renderer.Shared.Draw(null, back, 1, 0, 0, p.Sparks(s, k)); g.DrawImage(back.bmp, col * 520, n * 260, 520, 260); }
+                using (var cat = new Surface((int)(240 * k), (int)(220 * k))) { Live(cat, f.anim, s, (float)k); Native.GdiFlush(); g.DrawImage(cat.bmp, (float)(col * 520 + f.pos.x - 120 * k), (float)(n * 260 + 260 - f.pos.y - 162 * k), cat.w, cat.h); }
+            }
+            all.Save(path, ImageFormat.Png);
         }
     }
 

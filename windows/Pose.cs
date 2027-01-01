@@ -76,6 +76,7 @@ sealed class Animator
     public float gait = 1.3f;       // cycles per second, set by the follower
     public bool held;               // button still down: keep the paw on the ground
     public float rollAngle, rollSpeed = 5, loudness = 0.7f;
+    public float wind;              // lifts a cape: 0 hangs, 1 flies straight back
     float blinkAt = 2, twitchAt = 3;
     public Plaything toys = Plaything.yarn, toy = Plaything.yarn;     // what it may play with, and the toy in use
     public float toyTime, toyShow;      // it pops in, and shrinks away when play stops
@@ -96,11 +97,12 @@ sealed class Animator
         if (a == Act.roll) rollAngle = 0;
         if (a == Act.play) toy = toys.Pick();
     }
-    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; pose = target(); motion = default; }
+    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; wind = act == Act.run ? 1 : act == Act.walk ? 0.45f : 0; pose = target(); motion = default; }
 
     public void step(float dt)
     {
         time += dt;
+        wind += ((act == Act.run ? 1 : act == Act.walk || act == Act.drag ? 0.45f : act == Act.fall ? 0.7f : 0) - wind) * (1 - (float)Math.Exp(-7 * dt));
         // While the button is held, freeze the tap at the moment of contact.
         if (held && (act == Act.leftPaw || act == Act.rightPaw || act == Act.bothPaws) && t > 0.16f) t = 0.16f; else t += dt;
         if (act.Duration() is float d && t > d) t = d;

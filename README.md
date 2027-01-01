@@ -43,11 +43,11 @@ It also has a ball of yarn you can throw around the screen (in the same menu).
 
 Leave the mouse alone for a few seconds and your cat starts to play. Pick its toy in the **Cursor** tab: a ball of yarn, a wind-up mouse, a feather, a plush fish, a surprise, or nothing.
 
-## 12 characters
+## 12 characters, and Simba
 
 ![The built-in characters](docs/characters.png)
 
-## 6 superheroes (Mac only for now)
+## 6 superheroes
 
 ![Voltpaw, Emberfox, Frostbun, Bouldor, Duskclaw and Novahound](docs/heroes.png)
 

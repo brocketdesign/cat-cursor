@@ -24,7 +24,12 @@ sealed class Settings
     public string selected = "midnight", language = "", look = "yarn", toy = "yarn";       // no language follows the computer
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;
+    /// Own recordings, by style. The cat's thread reads this, so it is replaced and never changed in place.
+    public volatile Dictionary<string, Voice> voices = new Dictionary<string, Voice>();
 }
+
+/// A recording a character uses when it talks. `file` is our own copy, `name` what the original was called.
+sealed class Voice { public string file, name; public bool on = true; }
 
 sealed class Model
 {
@@ -45,6 +50,7 @@ sealed class Model
         var js = new JavaScriptSerializer(); string s = Path.Combine(Store.Folder, "settings.json"), l = Path.Combine(Store.Folder, "styles.json");
         try { if (File.Exists(s)) set = js.Deserialize<Settings>(File.ReadAllText(s)) ?? set; } catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is IOException) { }
         set.size = Math.Max(36, Math.Min(150, set.size)); set.opacity = Math.Max(0.3, Math.Min(1, set.opacity)); set.soundVolume = Math.Max(0.05, Math.Min(1, set.soundVolume));
+        set.voices = (set.voices ?? new Dictionary<string, Voice>()).Where(x => x.Value?.file != null && x.Value.file == Path.GetFileName(x.Value.file)).ToDictionary(x => x.Key, x => x.Value);      // only ever files in our own folder
         Lang.Use(set.language); Red = set.look != "parts";
         try { if (File.Exists(l)) custom.AddRange(js.Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(l)).Select(Style.FromJson)); }
         catch (Exception e) when (!(e is OutOfMemoryException)) { custom.Clear(); try { File.Copy(l, Path.Combine(Store.Folder, "styles-unreadable-" + DateTime.Now.ToString("yyyyMMddHHmmss") + ".json")); } catch (IOException) { } }
@@ -60,13 +66,13 @@ sealed class Model
     {
         var old = now; var s = old.Copy(); change(s);
         if (s.Key == old.Key) return;
-        if (s.IsBuiltin) { s.id = NewId(); if (s.name == old.name) s.name = Lang.L("edit.copyName", "name", old.Title); custom.Add(s); set.selected = s.id; }
+        if (s.IsBuiltin) { s.id = NewId(); Lend(old.id, s.id); if (s.name == old.name) s.name = Lang.L("edit.copyName", "name", old.Title); custom.Add(s); set.selected = s.id; }
         else { int i = custom.FindIndex(x => x.id == s.id); if (i < 0) return; custom[i] = s; }
         Touch();
     }
     static string NewId() => Guid.NewGuid().ToString().ToUpperInvariant();
     public void Add(Style s) { custom.Add(s); Select(s.id); }
-    public void Duplicate() { var s = now.Copy(); s.id = NewId(); s.name = CopyName(now.Title); Add(s); }
+    public void Duplicate() { var s = now.Copy(); s.id = NewId(); Lend(now.id, s.id); s.name = CopyName(now.Title); Add(s); }
     /// "My Fox", and not "My My Fox" for a copy of a copy.
     public static string CopyName(string n)
     {
@@ -74,11 +80,25 @@ sealed class Model
         return (a + b) != "" && n.StartsWith(a, StringComparison.Ordinal) && n.EndsWith(b, StringComparison.Ordinal) && n.Length > a.Length + b.Length ? n : Lang.L("edit.copyName", "name", n);
     }
     public void Speak(string id) { set.language = id; Lang.Use(id); SaveSoon(); Spoke?.Invoke(); }
-    public void Remove(Style s) { custom.RemoveAll(x => x.id == s.id); if (set.selected == s.id) set.selected = "midnight"; Touch(); }
+    public void Remove(Style s) { custom.RemoveAll(x => x.id == s.id); Give(s.id, null); if (set.selected == s.id) set.selected = "midnight"; Touch(); }
     public void UsePicture(string file) { string n = NewId() + Path.GetExtension(file); File.Copy(file, Path.Combine(Store.Folder, n)); Edit(s => { s.animal = Animal.picture; s.imageFile = n; }); }
 
     public void Toggle(bool on) { if (set.enabled == on) return; set.enabled = on; SaveSoon(); Toggled?.Invoke(); }
-    public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume); }
+    /// An own recording has its own switch, so it can play without the clicks and taps of the other sounds.
+    public void Sound(Act a)
+    {
+        var v = a == Act.meow ? Own : null; string f = v != null && v.on ? Path.Combine(Store.Folder, v.file) : null;
+        if (f != null && File.Exists(f)) Sounds.PlayFile(f, set.soundVolume); else if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume);
+    }
+    public Voice Own => set.voices.TryGetValue(now.id, out var v) ? v : null;
+    public void UseSound(string file) { string n = NewId() + Path.GetExtension(file); File.Copy(file, Path.Combine(Store.Folder, n)); Give(now.id, new Voice { file = n, name = Path.GetFileName(file) }); }
+    public void UseOwn(bool on) { var v = Own; if (v != null) Give(now.id, new Voice { file = v.file, name = v.name, on = on }); }
+    void Lend(string from, string to) { if (set.voices.TryGetValue(from, out var v)) Give(to, new Voice { file = v.file, name = v.name, on = v.on }); }
+    void Give(string id, Voice v)
+    {
+        var all = new Dictionary<string, Voice>(set.voices); all.TryGetValue(id, out var was); if (v == null) all.Remove(id); else all[id] = v; set.voices = all; SaveSoon();
+        if (was != null && !all.Values.Any(x => x.file == was.file)) try { File.Delete(Path.Combine(Store.Folder, was.file)); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }     // our copy, and nobody uses it any more
+    }
 
     public void SaveSoon() { if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }
     public void Save()

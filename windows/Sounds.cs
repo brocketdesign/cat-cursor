@@ -5,6 +5,8 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Media;
+using System.Windows.Threading;
 
 /// Short sounds for what the cat does. The files are made by promo/sound.py and live inside the .exe.
 static class Sounds
@@ -80,6 +82,29 @@ static class Sounds
         }
         finally { waveOutReset(h); waveOutUnprepareHeader(h, hdr, size); waveOutClose(h); pin.Free(); Marshal.FreeHGlobal(hdr); }
     }
+    // ---- own recordings: anything Windows can play, on a thread of its own because the player needs one with messages.
+    static Dispatcher stage; static MediaPlayer player; static readonly object door = new object();
+    static Dispatcher Stage()
+    {
+        lock (door)
+        {
+            if (stage != null) return stage; var ready = new ManualResetEvent(false);
+            var t = new Thread(() => { stage = Dispatcher.CurrentDispatcher; ready.Set(); Dispatcher.Run(); }) { IsBackground = true, Name = "recordings" }; t.SetApartmentState(ApartmentState.STA); t.Start(); ready.WaitOne(); return stage;
+        }
+    }
+    public static void PlayFile(string file, double volume)
+    {
+        lock (began) { if (began.TryGetValue("own", out var t) && (DateTime.UtcNow - t).TotalSeconds < 0.45) return; began["own"] = DateTime.UtcNow; }
+        Stage().BeginInvoke(new Action(() => { player?.Close(); var p = player = new MediaPlayer { Volume = volume }; p.MediaEnded += (o, e) => p.Close(); p.Open(new Uri(file)); p.Play(); }));       // closed at the end, so the file isn't held
+    }
+    /// Whether Windows can play it, and it has sound.
+    public static bool Playable(string file)
+    {
+        var done = new ManualResetEvent(false); bool good = false; MediaPlayer p = null; var s = Stage();
+        s.BeginInvoke(new Action(() => { p = new MediaPlayer { IsMuted = true }; p.MediaOpened += (o, e) => { good = p.HasAudio; done.Set(); }; p.MediaFailed += (o, e) => done.Set(); p.Open(new Uri(file)); }));
+        done.WaitOne(8000); s.Invoke(new Action(() => p.Close())); return good;
+    }
+
     /// For the tests: the sounds that are missing or empty.
     public static string[] Broken() => Names.Where(n => { try { var w = Load(n); return w.samples.Length < 1000 || w.f.bits != 16; } catch (IOException) { return true; } }).ToArray();
 }
