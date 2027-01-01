@@ -101,4 +101,9 @@ let app = NSApplication.shared, delegate = App()
 app.delegate = delegate
 if let i = args.firstIndex(of: "--langsheet"), args.count > i + 1 { SelfTest.langSheet(args[i + 1]); exit(0) }
 app.setActivationPolicy(.accessory)
+// pkill (build.sh uses it) quits like the menu does, so sounds are stopped and the pointer comes back.
+signal(SIGTERM, SIG_IGN)
+let onTerm = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+onTerm.setEventHandler { NSApp.terminate(nil) }
+onTerm.resume()
 app.run()
