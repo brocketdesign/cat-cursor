@@ -47,7 +47,9 @@ static class Program
             if (!first) { show.Set(); return 0; }       // already running: just open its window
             AppDomain.CurrentDomain.UnhandledException += (o, e) => SystemPointer.Restore(true);
             AppDomain.CurrentDomain.ProcessExit += (o, e) => SystemPointer.Restore();
-            Process.Start(new ProcessStartInfo(Exe, "--guard " + Process.GetCurrentProcess().Id) { UseShellExecute = false });
+            int pid = Process.GetCurrentProcess().Id;
+            SystemPointer.VisibilityGuard = new EventWaitHandle(false, EventResetMode.ManualReset, Id + ".Hidden." + pid);
+            Process.Start(new ProcessStartInfo(Exe, "--guard " + pid) { UseShellExecute = false });
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
             var model = new Model(); var overlay = new Overlay(model); tray = new Tray(model, overlay, app);
@@ -64,9 +66,14 @@ static class Program
     /// A second, sleeping copy of the app that gives the arrow back if the first one is killed.
     static int Guard(int pid)
     {
-        try { using (var p = Process.GetProcessById(pid)) p.WaitForExit(); } catch (ArgumentException) { }
-        Thread.Sleep(150);
-        if (!Mutex.TryOpenExisting(Id, out var again)) SystemPointer.Restore(true); else again.Dispose();     // unless it was started anew
+        using (var hidden = new EventWaitHandle(false, EventResetMode.ManualReset, Id + ".Hidden." + pid))
+        {
+            try { using (var p = Process.GetProcessById(pid)) p.WaitForExit(); } catch (ArgumentException) { }
+            Thread.Sleep(150);
+            if (Mutex.TryOpenExisting(Id, out var again)) { again.Dispose(); return 0; }
+            if (hidden.WaitOne(0)) SystemPointer.RecoverVisibility();
+            SystemPointer.Restore(true);
+        }
         return 0;
     }
 

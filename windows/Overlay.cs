@@ -56,6 +56,7 @@ sealed class Overlay
     readonly ConcurrentQueue<Action> todo = new ConcurrentQueue<Action>();
     public Follower follower; public Yarn yarn;
     public volatile bool HasYarn;
+    public volatile bool DotVisible;
     /// Self-test only: replaces the real mouse, and sees every finished frame.
     public Func<double, MouseSample?> script; public Func<Hearing> hearing = Reach.Now; public Action<double, Surface, Follower> watch; public Action done;
     public Exception failed;
@@ -75,8 +76,10 @@ sealed class Overlay
     void Loop()
     {
         Native.timeBeginPeriod(1);
-        using (var win = new Layer(false)) using (var ears = new Ears())
+        using (var win = new Layer(false)) using (var ears = new Ears()) using (var dot = new Layer(false))
         {
+            int radius = 0;
+            DotVisible = false;
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
@@ -100,7 +103,7 @@ sealed class Overlay
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
                     away = script == null && Native.SHQueryUserNotificationState(out int q) == 0 && q == 3;       // a full-screen game
                     var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
-                    if (!away) win.Raise();     // the taskbar comes forward whenever it is used
+                    if (!away) { win.Raise(); if (DotVisible) dot.Raise(); }
                 }
                 // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
                 // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
@@ -120,9 +123,24 @@ sealed class Overlay
                 if (script == null && follower.cue is Act cue) model.Sound(cue);
                 if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
-                // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.
+                // Hide the cursor independently of its shape. Refresh the scheme fallback after theme changes.
                 string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
-                if (want != pointer || raise > 2) { if (want == "own") SystemPointer.Restore(); else SystemPointer.Replace(want.StartsWith("dot"), S); pointer = want; }
+                if (want != pointer || raise > 2)
+                {
+                    if (want == "own") SystemPointer.Restore();
+                    else if (!SystemPointer.Hide()) SystemPointer.Replace(want.StartsWith("dot"), S);
+                    bool visible = SystemPointer.Hidden && want.StartsWith("dot");
+                    if (visible && want != pointer)
+                    {
+                        radius = (int)Math.Ceiling(5 * S) + 1;
+                        SystemPointer.DrawDot(dot.Canvas(radius * 2, radius * 2), S);
+                        dot.Present(at.x - radius, at.y - radius, 1);
+                    }
+                    if (visible != DotVisible) dot.Show(visible);
+                    DotVisible = visible;
+                    pointer = want;
+                }
+                if (DotVisible) dot.Present(at.x - radius, at.y - radius, 1);
                 if (raise > 2) raise = 0;
 
                 fade += ((typing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
@@ -144,6 +162,7 @@ sealed class Overlay
                 else if (Native.DwmFlush() != 0) Thread.Sleep(15);
             }
             yarn.Remove();
+            DotVisible = false;
         }
     }
 }
