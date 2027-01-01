@@ -21,6 +21,11 @@ static class SelfTest
     public static bool Logic(string path)
     {
         var f = Fresh(); Check("settles to idle", f.anim.act == Act.idle, f.anim.act);
+        var extraGapSettings = new Settings();
+        Check("extraGap default", extraGapSettings.extraGap == 0);
+        extraGapSettings.extraGap = 25;
+        var extraGapJson = new System.Web.Script.Serialization.JavaScriptSerializer();
+        Check("extraGap round trip", extraGapJson.Deserialize<Settings>(extraGapJson.Serialize(extraGapSettings)).extraGap == 25);
         var paw = Rig.ProjectGround(M.cos(f.anim.heading) * 33, M.sin(f.anim.heading) * 33);
         Check("paws rest on the pointer", M.hypot(f.pos.x + paw.x * 0.72 - 500, f.pos.y + paw.y * 0.72 - 501) < 2);
         foreach (var (n, x, y) in new[] { ("right", 900.0, 500.0), ("left", 100, 500), ("up", 500, 900), ("down", 500, 100) }) { f = Fresh(); var r = Go(0.6, f, (t, i) => At(x, y)); Check("runs " + n, r.Contains(Act.run)); Check("catches up " + n, M.hypot(f.pos.x - x, f.pos.y - y) < 45, f.gap); }

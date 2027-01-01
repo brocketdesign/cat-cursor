@@ -105,6 +105,7 @@
     "picture.files": "画像",
     "picture.bad": "この画像は開けません。PNGかJPEGを試してください。",
     "cursor.size": "大きさ",
+    "cursor.extraGap": "追加の距離",
     "cursor.opacity": "不透明度",
     "cursor.hideArrow": "通常の矢印を隠す",
     "cursor.dot": "クリックする位置に点を表示",

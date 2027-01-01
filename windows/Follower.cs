@@ -22,6 +22,7 @@ sealed class Follower
     public readonly Animator anim = new Animator();
     public P2 pos = new P2(400, 400);
     public double size = 1;             // points per rig unit
+    public double extraGap = 0;
     public bool allowSleep = true;
     public Plaything toy = Plaything.none;      // what it plays with when nothing happens
     public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
@@ -80,7 +81,8 @@ sealed class Follower
             anim.turnRate += (now / (float)dt - anim.turnRate) * (float)(1 - Math.Exp(-20 * dt));
         }
         else anim.turnRate = 0;
-        var g = Rig.ProjectGround(cos(anim.heading) * 33, sin(anim.heading) * 33);
+        float offset = 33 + (float)extraGap;
+        var g = Rig.ProjectGround(cos(anim.heading) * offset, sin(anim.heading) * offset);
         double ex = m.p.x - g.x * k - pos.x, ey = m.p.y - (g.y * k - 1) - pos.y, err = hypot(ex, ey), speed = 0;
         gap = dist;
         // Busy spinning or purring: stay put, but glide along if the pointer leaves.

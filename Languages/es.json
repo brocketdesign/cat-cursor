@@ -105,6 +105,7 @@
     "picture.files": "Imágenes",
     "picture.bad": "No se puede abrir esa imagen. Prueba con un PNG o un JPEG.",
     "cursor.size": "Tamaño",
+    "cursor.extraGap": "Distancia extra",
     "cursor.opacity": "Opacidad",
     "cursor.hideArrow": "Ocultar la flecha normal",
     "cursor.dot": "Mostrar un punto donde haces clic",

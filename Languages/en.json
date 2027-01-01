@@ -111,6 +111,7 @@
     "picture.files": "Pictures",
     "picture.bad": "That picture can't be opened. Try a PNG or JPEG.",
     "cursor.size": "Size",
+    "cursor.extraGap": "Extra distance",
     "cursor.opacity": "Opacity",
     "cursor.hideArrow": "Hide the normal arrow",
     "cursor.dot": "Show a dot where you click",
