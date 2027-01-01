@@ -137,6 +137,7 @@ static class SelfTest
         Key(); Thread.Sleep(700); Check("and stays there", SystemPointer.Fingerprint() == dot);
         o.hearing = () => Hearing.elsewhere; Check("the permission screen gets the normal arrow", Soon(() => SystemPointer.Fingerprint() == arrow));
         o.hearing = () => Hearing.all; Check("and the dot returns after it", Soon(() => SystemPointer.Fingerprint() == dot));
+        o.Stop(); int late = 0; o.loudness = () => { Thread.Sleep(4000); return 0.5f; }; o.watch = (t, s, f) => Interlocked.Increment(ref late); o.Start(); Thread.Sleep(2500); Check("keeps moving while Windows answers late", late > 20, late);
         o.Stop(); Check("gives the arrow back", SystemPointer.Fingerprint() == arrow); Check("no errors", o.failed == null, o.failed);
         File.WriteAllText(Path.Combine(dir, "screen.txt"), log.ToString()); return ok;
     }

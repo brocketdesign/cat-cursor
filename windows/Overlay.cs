@@ -49,6 +49,24 @@ sealed class Ears : NativeWindow, IDisposable
     public void Dispose() => DestroyHandle();
 }
 
+/// Asks for the volume and for full-screen games on a thread of its own. Other programs answer these questions, and when they are slow the cat must not wait.
+sealed class Asker : IDisposable
+{
+    volatile bool stop, game; volatile object loudness; volatile Exception failed;
+    public float? Volume => loudness as float?;
+    public bool Game => game;
+    public Exception Failed => failed;
+    public Asker(Func<float?> volume)
+    {
+        new Thread(() =>
+        {
+            try { while (!stop) { loudness = volume(); game = Native.SHQueryUserNotificationState(out int q) == 0 && q == 3; Thread.Sleep(200); } }
+            catch (Exception e) { failed = e; }
+        }) { IsBackground = true, Name = "asker" }.Start();
+    }
+    public void Dispose() => stop = true;       // never waits for it: it may be held up right now
+}
+
 /// The cat on the screen. Runs on its own thread, so a busy settings window never makes it stutter.
 sealed class Overlay
 {
@@ -57,7 +75,7 @@ sealed class Overlay
     public Follower follower; public Yarn yarn;
     public volatile bool HasYarn;
     /// Self-test only: replaces the real mouse, and sees every finished frame.
-    public Func<double, MouseSample?> script; public Func<Hearing> hearing = Reach.Now; public Action<double, Surface, Follower> watch; public Action done;
+    public Func<double, MouseSample?> script; public Func<Hearing> hearing = Reach.Now; public Func<float?> loudness = SystemVolume.Read; public Action<double, Surface, Follower> watch; public Action done;
     public Exception failed;
 
     public Overlay(Model m) { model = m; }
@@ -75,12 +93,12 @@ sealed class Overlay
     void Loop()
     {
         Native.timeBeginPeriod(1);
-        using (var win = new Layer(false)) using (var ears = new Ears())
+        using (var win = new Layer(false)) using (var ears = new Ears()) using (var asker = script == null ? new Asker(loudness) : null)
         {
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
-            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
+            float? volume = null, said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
             {
@@ -94,11 +112,12 @@ sealed class Overlay
                 {
                     slow = 0; swapped = Native.GetSystemMetrics(23) != 0;
                     double s2 = Native.Scale(at); if (s2 != S) { follower.jump(new P2(follower.pos.x * S / s2, follower.pos.y * S / s2)); S = s2; }     // moved to a screen with another zoom level
-                    var v = SystemVolume.Read(); if (v is float a && volume is float b && Math.Abs(a - b) > 0.004f) said = a; volume = v;
+                    if (asker?.Failed is Exception wrong) throw new InvalidOperationException(wrong.Message, wrong);
+                    var v = asker?.Volume; if (v is float a && volume is float b && Math.Abs(a - b) > 0.004f) said = a; volume = v;
                     busy = known && (ci.cursor == SystemPointer.Starting || ci.cursor == SystemPointer.Wait);
                     var gt = new Native.GUITHREAD { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.GUITHREAD)) };
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
-                    away = script == null && Native.SHQueryUserNotificationState(out int q) == 0 && q == 3;       // a full-screen game
+                    away = asker != null && asker.Game;       // a full-screen game
                     var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
                     if (!away) win.Raise();     // the taskbar comes forward whenever it is used
                 }
