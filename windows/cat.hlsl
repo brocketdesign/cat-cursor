@@ -1,9 +1,16 @@
 // The Mac shader, in HLSL.
 struct Prim { float4 a, b, sh, up, info; };
 struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, lineC, inner, acc, p1, p2, p3; };
+// The picture is drawn in squares. Each has its share of the list: where it starts, where the bones end that are near it, and where those end whose shadow falls on it.
+struct Tile { float4 box; uint4 share; };
 cbuffer C0 : register(b0) { U u; };
 cbuffer C1 : register(b1) { Prim pr[100]; };
-float4 vs(uint i : SV_VertexID) : SV_Position { float2 p = float2(i & 2, (i << 1) & 2); return float4(p * 2 - 1, 0, 1); }
+cbuffer C2 : register(b2) { uint4 list[2048]; };
+cbuffer C3 : register(b3) { Tile tiles[400]; };
+struct V { float4 pos : SV_Position; nointerpolation uint4 share : SHARE; };
+V vs(uint i : SV_VertexID, uint n : SV_InstanceID) {
+    float4 b = tiles[n].box; V o; o.pos = float4(i & 2 ? b.z : b.x, i & 1 ? b.w : b.y, 0, 1); o.share = tiles[n].share; return o;
+}
 
 float cross2(float2 a, float2 b) { return a.x * b.y - a.y * b.x; }
 // Exact distance to a capsule whose ends have different radii.
@@ -20,14 +27,13 @@ float smin(float a, float b, float k) { if (k < .01) return min(a, b); float h =
 float cover(float d, float aa) { return clamp(.5 - d / aa, 0.0, 1.0); }
 float hash(float2 p) { return frac(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
 
-float4 shade(float2 at) {
-    float s = u.view.x, aa = 1.3 / s;
+float4 shade(float2 at, int4 share) {
+    float s = u.view.x, aa = 1.3 / s, ow = u.p1.y;
     float2 p = float2(at.x, u.view.y - at.y) / s;
-    int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
     float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
-    [loop] for (int i = 0; i < n; i++) {
-        Prim q = pr[i];
+    [loop] for (int j = share.x; j < share.y; j++) {
+        int i = list[j >> 2][j & 3]; Prim q = pr[i];
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
         D = smin(D, d, q.up.w);
         float2 ba = q.b.xy - q.a.xy; float t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
@@ -42,9 +48,11 @@ float4 shade(float2 at) {
         if (part == 2) { if (d < dh) { dh = d; headZ = z; } }
         if ((part == 4 || part == 6) && d > 0 && d < dl) { dl = d; legZ = z; }
         if (part == 8) { if (q.info.w > 0) dEar = min(dEar, d); else dEar2 = min(dEar2, d); }
+    }
+    if (D > ow - aa) [loop] for (int j1 = share.y; j1 < share.z; j1++) {       // the cat and its outline hide the shadow
         // The shadow lies on the ground, so it is as squashed as the ground is.
-        float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
-        S = smin(S, ds, 6); if (part == 7) contact = min(contact, ds);
+        Prim q = pr[list[j1 >> 2][j1 & 3]]; float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
+        S = smin(S, ds, 6); if (int(q.info.x) == 7) contact = min(contact, ds);
     }
     if (best < -9e3) { win = near; wt = nt; }
     Prim w = pr[win];
@@ -164,7 +172,7 @@ float4 shade(float2 at) {
         col = lerp(col, nc, cover((length(g / float2(w2, h2)) - 1) * h2, aa / u.headC.w));
     }
 
-    float inside = cover(D, aa), ow = u.p1.y, rim = cover(D - ow, aa);
+    float inside = cover(D, aa), rim = cover(D - ow, aa);
     float shadow = u.p3.x * (.85 * smoothstep(9.0, -12.0, S) + .75 * smoothstep(8.0, -5.0, contact));
     float halo = .10 * smoothstep(ow + 3.5, ow, D);                             // keeps the white edge readable on white pages
     float4 c = float4(0, 0, 0, max(shadow, halo));
@@ -173,8 +181,13 @@ float4 shade(float2 at) {
     return c;
 }
 // Coat markings have hard edges, so pixels where the colour changes are drawn from four samples.
-float4 fs(float4 pos : SV_Position) : SV_Target {
-    float4 c = shade(pos.xy); float3 e = fwidth(c.rgb);
-    if (max(e.x, max(e.y, e.z)) < .06) return c;
-    return (shade(pos.xy + float2(-.125, -.375)) + shade(pos.xy + float2(.375, -.125)) + shade(pos.xy + float2(-.375, .125)) + shade(pos.xy + float2(.125, .375))) * .25;
+// The first sample and those four share one loop: with shade in five places the compiler takes much longer, and the cat appears later.
+float4 fs(V v) : SV_Target {
+    int4 share = int4(v.share); float4 c = 0, sum = 0; bool more = false;
+    [loop] for (int i = 0; i < 5; i++) {
+        [branch] if (i == 0 || more) c = shade(v.pos.xy + (i == 0 ? 0.0 : i < 3 ? 1.0 : -1.0) * (i & 1 ? float2(-.125, -.375) : float2(.375, -.125)), share);
+        float3 e = fwidth(c.rgb);
+        if (i == 0) { sum = c; more = max(e.x, max(e.y, e.z)) >= .06; } else if (more) sum = i == 1 ? c : sum + c;
+    }
+    return more ? sum * .25 : sum;
 }

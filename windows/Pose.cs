@@ -80,6 +80,7 @@ sealed class Animator
     public Plaything toys = Plaything.yarn, toy = Plaything.yarn;     // what it may play with, and the toy in use
     public float toyTime, toyShow;      // it pops in, and shrinks away when play stops
 
+    const float tapRate = 46; static readonly V3 tapL = new V3(32, 4, 5), tapR = new V3(32, -4, 5);      // where a paw lands: on the pointer
     public bool finished => act.Duration() is float d && t >= d;
 
     public void play(Act a, bool restart = false)
@@ -92,6 +93,10 @@ sealed class Animator
         else if (a == Act.meow || a == Act.purr) motion.squash += 1.8f;
         else if (a == Act.bothPaws) motion.squash += 2.4f;
         else if (a == Act.stretch || a == Act.wake) motion.squash += 1;
+        // A tap answers the button at once: the paw sets off at full speed, with a small hop, instead of being lifted first.
+        float go = tapRate * 1.5f;      // paws are 1.5 times as quick as the rest
+        if (a == Act.leftPaw || a == Act.bothPaws) motion.fl = (tapL - pose.fl) * go + new V3(0, 0, 1300);
+        if (a == Act.rightPaw || a == Act.bothPaws) motion.fr = (tapR - pose.fr) * go + new V3(0, 0, 1300);
         act = a; t = 0;
         if (a == Act.roll) rollAngle = 0;
         if (a == Act.play) toy = toys.Pick();
@@ -102,7 +107,7 @@ sealed class Animator
     {
         time += dt;
         // While the button is held, freeze the tap at the moment of contact.
-        if (held && (act == Act.leftPaw || act == Act.rightPaw || act == Act.bothPaws) && t > 0.16f) t = 0.16f; else t += dt;
+        t += dt; if (held && (act == Act.leftPaw || act == Act.rightPaw || act == Act.bothPaws)) t = Math.Min(t, 0.16f);
         if (act.Duration() is float d && t > d) t = d;
         if (act == Act.play) toyTime = t;
         toyShow += ((act == Act.play ? 1 : 0) - toyShow) * (1 - (float)Math.Exp(-(act == Act.play ? 9 : 16) * dt));
@@ -113,7 +118,7 @@ sealed class Animator
         float rate = 19;
         switch (act)
         {
-            case Act.leftPaw: case Act.rightPaw: case Act.bothPaws: rate = 46; break;
+            case Act.leftPaw: case Act.rightPaw: case Act.bothPaws: rate = tapRate; break;
             case Act.walk: case Act.run: case Act.drag: case Act.roll: rate = 34; break;
             case Act.sleep: case Act.sit: case Act.loading: rate = 11; break;
             case Act.play: rate = 24; break;
@@ -202,19 +207,11 @@ sealed class Animator
 
         switch (act) {
         case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:
-            bool both = act == Act.bothPaws; float hit = 0.07f;
-            if (t < hit) {   // lift the paw
-                var up = new V3(25, 0, 32);
-                p.squash = 0.07f;
-                if (both) { p.lift = 9; p.fl = up + new V3(4, 6, -6); p.fr = up + new V3(4, -6, -6); p.chest.z += 6; p.head += new V3(0, 0, 5); }
-                else {
-                    p.chest += new V3(0, 0, 4); p.head += new V3(-2, 0, 4);
-                    if (act == Act.leftPaw) { p.fl = up + new V3(0, 7, 0); } else { p.fr = up + new V3(0, -7, 0); }
-                }
-            } else if (t < 0.3f) {   // and slap it down on the pointer
+            bool both = act == Act.bothPaws;
+            if (t < 0.24f) {   // slap it down on the pointer
                 p.chest = new V3(16, 0, 26); p.head = new V3(28, 0, 45); p.headPitch = 0.05f;
-                if (both || act == Act.leftPaw) { p.fl = new V3(32, 4, 5); }
-                if (both || act == Act.rightPaw) { p.fr = new V3(32, -4, 5); }
+                if (both || act == Act.leftPaw) { p.fl = tapL; }
+                if (both || act == Act.rightPaw) { p.fr = tapR; }
                 p.tailUp = 1.5f; p.squash = both ? -0.12f : -0.07f;
             }
         break; case Act.meow:

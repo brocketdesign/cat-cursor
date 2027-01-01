@@ -96,6 +96,7 @@ final class Animator {
     var toys = Plaything.yarn        // what it may play with
     private(set) var toy = Plaything.yarn, toyTime: Float = 0, toyShow: Float = 0      // the toy in use; it pops in, and shrinks away when play stops
 
+    private static let tapRate: Float = 46, tapL = V3(32, 4, 5), tapR = V3(32, -4, 5)      // where a paw lands: on the pointer
     var finished: Bool { act.duration.map { t >= $0 } ?? false }
 
     func play(_ a: Act, restart: Bool = false) {
@@ -110,6 +111,10 @@ final class Animator {
         case (_, .stretch), (_, .wake): motion.squash += 1
         default: break
         }
+        // A tap answers the button at once: the paw sets off at full speed, with a small hop, instead of being lifted first.
+        let go = Self.tapRate * Pose.speed.fl.x
+        if a == .leftPaw || a == .bothPaws { motion.fl = (Self.tapL - pose.fl) * go + V3(0, 0, 1300) }
+        if a == .rightPaw || a == .bothPaws { motion.fr = (Self.tapR - pose.fr) * go + V3(0, 0, 1300) }
         act = a; t = 0
         if a == .play { toy = toys.pick }
         if a == .roll { rollAngle = 0 }
@@ -122,7 +127,7 @@ final class Animator {
         wind += ((act == .run ? 1 : act == .walk || act == .drag ? 0.45 : act == .fall ? 0.7 : 0) - wind) * (1 - exp(-7 * dt))
         let d = act.duration
         // While the button is held, freeze the tap at the moment of contact.
-        if held, act == .leftPaw || act == .rightPaw || act == .bothPaws, t > 0.16 { t = 0.16 } else { t += dt }
+        t += dt; if held, act == .leftPaw || act == .rightPaw || act == .bothPaws { t = min(t, 0.16) }
         if let d, t > d { t = d }
         if act == .play { toyTime = t }
         toyShow += ((act == .play ? 1 : 0) - toyShow) * (1 - exp(-(act == .play ? 9 : 16) * dt))
@@ -132,7 +137,7 @@ final class Animator {
         if time > twitchAt + 0.25 { twitchAt = time + .random(in: 2.5...6) }
         let rate: Float
         switch act {
-        case .leftPaw, .rightPaw, .bothPaws: rate = 46
+        case .leftPaw, .rightPaw, .bothPaws: rate = Self.tapRate
         case .walk, .run, .drag, .roll: rate = 34
         case .sleep, .sit, .loading: rate = 11
         case .play: rate = 24
@@ -223,19 +228,11 @@ final class Animator {
 
         switch act {
         case .leftPaw, .rightPaw, .bothPaws:
-            let both = act == .bothPaws, hit: Float = 0.07
-            if t < hit {                                   // lift the paw
-                let up = V3(25, 0, 32)
-                p.squash = 0.07
-                if both { p.lift = 9; p.fl = up + V3(4, 6, -6); p.fr = up + V3(4, -6, -6); p.chest.z += 6; p.head += V3(0, 0, 5) }
-                else {
-                    p.chest += V3(0, 0, 4); p.head += V3(-2, 0, 4)
-                    if act == .leftPaw { p.fl = up + V3(0, 7, 0) } else { p.fr = up + V3(0, -7, 0) }
-                }
-            } else if t < 0.3 {                            // and slap it down on the pointer
+            let both = act == .bothPaws
+            if t < 0.24 {                                  // slap it down on the pointer
                 p.chest = V3(16, 0, 26); p.head = V3(28, 0, 45); p.headPitch = 0.05
-                if both || act == .leftPaw { p.fl = V3(32, 4, 5) }
-                if both || act == .rightPaw { p.fr = V3(32, -4, 5) }
+                if both || act == .leftPaw { p.fl = Self.tapL }
+                if both || act == .rightPaw { p.fr = Self.tapR }
                 p.tailUp = 1.5; p.squash = both ? -0.12 : -0.07
             }
         case .meow:

@@ -1,14 +1,19 @@
 import AppKit
 import Metal
 import QuartzCore
+import simd
 
 private let shaderSource = """
 #include <metal_stdlib>
 using namespace metal;
 struct Prim { float4 a, b, sh, up, info; };
 struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3; };
-struct V { float4 pos [[position]]; };
-vertex V vs(uint i [[vertex_id]]) { float2 p = float2((i << 1) & 2, i & 2); V o; o.pos = float4(p * 2 - 1, 0, 1); return o; }
+// The picture is drawn in squares. Each has its share of the list: where it starts, where the bones end that are near it, and where those end whose shadow falls on it.
+struct Tile { float4 box; uint4 share; };
+struct V { float4 pos [[position]]; uint4 share [[flat]]; };
+vertex V vs(uint i [[vertex_id]], uint n [[instance_id]], constant Tile *tiles [[buffer(0)]]) {
+    float4 b = tiles[n].box; V o; o.pos = float4(i & 2 ? b.z : b.x, i & 1 ? b.w : b.y, 0, 1); o.share = tiles[n].share; return o;
+}
 
 static float cross2(float2 a, float2 b) { return a.x * b.y - a.y * b.x; }
 // Exact distance to a capsule whose ends have different radii.
@@ -25,14 +30,13 @@ static float smin(float a, float b, float k) { if (k < .01) return min(a, b); fl
 static float cover(float d, float aa) { return clamp(.5 - d / aa, 0.0, 1.0); }
 static float hash(float2 p) { return fract(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
 
-static float4 shade(float2 at, constant U &u, constant Prim *pr) {
-    float s = u.view.x, aa = 1.3 / s;
+static float4 shade(float2 at, constant U &u, constant Prim *pr, constant ushort *list, uint4 share) {
+    float s = u.view.x, aa = 1.3 / s, ow = u.p1.y;
     float2 p = float2(at.x, u.view.y - at.y) / s;
-    int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
     float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
-    for (int i = 0; i < n; i++) {
-        constant Prim &q = pr[i];
+    for (uint j = share.x; j < share.y; j++) {
+        int i = list[j]; constant Prim &q = pr[i];
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
         D = smin(D, d, q.up.w);
         float2 ba = q.b.xy - q.a.xy; float t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
@@ -47,9 +51,11 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         if (part == 2) { if (d < dh) { dh = d; headZ = z; } }
         if ((part == 4 || part == 6) && d > 0 && d < dl) { dl = d; legZ = z; }
         if (part == 8) { if (q.info.w > 0) dEar = min(dEar, d); else dEar2 = min(dEar2, d); }
+    }
+    if (D > ow - aa) for (uint j = share.y; j < share.z; j++) {                // the cat and its outline hide the shadow
         // The shadow lies on the ground, so it is as squashed as the ground is.
-        float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
-        S = smin(S, ds, 6); if (part == 7) contact = min(contact, ds);
+        constant Prim &q = pr[list[j]]; float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
+        S = smin(S, ds, 6); if (int(q.info.x) == 7) contact = min(contact, ds);
     }
     if (best < -9e3) { win = near; wt = nt; }
     constant Prim &w = pr[win];
@@ -182,7 +188,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         col = mix(col, nc, cover((length(g / float2(w2, h2)) - 1) * h2, aa / u.headC.w));
     }
 
-    float inside = cover(D, aa), ow = u.p1.y, rim = cover(D - ow, aa);
+    float inside = cover(D, aa), rim = cover(D - ow, aa);
     float shadow = u.p3.x * (.85 * smoothstep(9.0, -12.0, S) + .75 * smoothstep(8.0, -5.0, contact));
     float halo = .10 * smoothstep(ow + 3.5, ow, D);                             // keeps the white edge readable on white pages
     float4 c = float4(0, 0, 0, max(shadow, halo));
@@ -191,12 +197,14 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     return c;
 }
 // Coat markings have hard edges, so pixels where the colour changes are drawn from four samples.
-fragment float4 fs(V in [[stage_in]], constant U &u [[buffer(0)]], constant Prim *pr [[buffer(1)]]) {
-    float4 c = shade(in.pos.xy, u, pr); float3 e = fwidth(c.rgb);
+fragment float4 fs(V in [[stage_in]], constant U &u [[buffer(0)]], constant Prim *pr [[buffer(1)]], constant ushort *list [[buffer(2)]]) {
+    float4 c = shade(in.pos.xy, u, pr, list, in.share); float3 e = fwidth(c.rgb);
     if (max(e.x, max(e.y, e.z)) < .06) return c;
-    return (shade(in.pos.xy + float2(-.125, -.375), u, pr) + shade(in.pos.xy + float2(.375, -.125), u, pr) + shade(in.pos.xy + float2(-.375, .125), u, pr) + shade(in.pos.xy + float2(.125, .375), u, pr)) * .25;
+    return (shade(in.pos.xy + float2(-.125, -.375), u, pr, list, in.share) + shade(in.pos.xy + float2(.375, -.125), u, pr, list, in.share) + shade(in.pos.xy + float2(-.375, .125), u, pr, list, in.share) + shade(in.pos.xy + float2(.125, .375), u, pr, list, in.share)) * .25;
 }
 """
+
+private struct Tile { var box: SIMD4<Float>, share: SIMD4<UInt32> }      // one square of the picture, and its share of the list; as in the shader
 
 final class Renderer {
     static let shared = Renderer()
@@ -216,10 +224,40 @@ final class Renderer {
         } catch { fatalError("Shader: \(error)") }
     }
 
+    /// Cuts the picture into squares and lists what matters in each: first the bones near it, then those whose shadow falls on it. A square without any is left out, so most of the picture costs nothing.
+    private func cut(_ prims: [Prim], _ u: Uniforms, _ size: V2) -> (list: [UInt16], tiles: [Tile]) {
+        let side: Float = 12, scale: Float = u.view.x, pixel: Float = 1.5 / scale, up: Float = 2.1       // the shader measures shadows with heights 2.1 times as large
+        let melt: Float = prims.reduce(0) { max($0, $1.up.w) }, reach: Float = melt + u.p1.y + 3.5 + pixel      // how far bones melt into each other, the outline and the glow around it
+        var near: [V3] = [], cast: [V3] = []                                   // a circle around each bone, as wide as it can change the picture, and one around its shadow
+        for q in prims {
+            let thick: Float = max(q.a.w, q.b.w), long: Float = simd_length(q.b.lowHalf - q.a.lowHalf) / 2
+            near.append(V3((q.a.x + q.b.x) / 2, (q.a.y + q.b.y) / 2, long + thick + reach))
+            let a = V2(q.sh.x, q.sh.y * up), b = V2(q.sh.z, q.sh.w * up), m: V2 = (a + b) / 2
+            cast.append(V3(m.x, m.y, simd_length(b - a) / 2 + thick * 0.85 + 15 + up * pixel))
+        }
+        var list: [UInt16] = [], tiles: [Tile] = [], row: [(n: UInt16, x: Float, half: Float)] = []; list.reserveCapacity(8192); tiles.reserveCapacity(400); row.reserveCapacity(2 * prims.count)
+        /// What reaches a row of squares, and how far to the left and the right it does.
+        func reached(_ all: [V3], _ low: Float, _ high: Float) {
+            for (n, q) in all.enumerated() { let off: Float = max(low - q.y, q.y - high, 0); if off < q.z { row.append((UInt16(n), q.x, sqrt(q.z * q.z - off * off))) } }
+        }
+        func edge(_ i: Int, _ long: Float) -> Float { Float(i) * side * scale / long * 2 - 1 }
+        let rows = Int((size.y / scale / side).rounded(.up)), columns = Int((size.x / scale / side).rounded(.up))
+        for j in 0..<rows {
+            let y: Float = Float(j) * side; row.removeAll(keepingCapacity: true)
+            reached(near, y, y + side); let bones = row.count; reached(cast, y * up, (y + side) * up)
+            for i in 0..<columns {
+                let x: Float = Float(i) * side; var share = SIMD4<UInt32>(repeating: UInt32(list.count))
+                for (k, q) in row.enumerated() where q.x + q.half > x && q.x - q.half < x + side { list.append(q.n); share.z = UInt32(list.count); if k < bones { share.y = share.z } }
+                if share.z > share.x { tiles.append(Tile(box: SIMD4<Float>(edge(i, size.x), edge(j, size.y), edge(i + 1, size.x), edge(j + 1, size.y)), share: share)) }
+            }
+        }
+        return (list, tiles)
+    }
+
     private func encode(_ f: RigFrame, to tex: MTLTexture, scale: Float, offset: V2 = V2()) -> MTLCommandBuffer? {
         guard let cb = queue.makeCommandBuffer() else { return nil }
         let rp = MTLRenderPassDescriptor()
-        rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store
+        rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0); rp.colorAttachments[0].storeAction = .store
         guard let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return nil }
         var u = f.u, prims = f.prims
         u.view.x = scale; u.view.y = Float(tex.height)
@@ -230,11 +268,15 @@ final class Renderer {
             }
             u.headC.x -= offset.x; u.headC.y -= offset.y
         }
-        e.setRenderPipelineState(pipe)
-        e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
-        let buf = device.makeBuffer(bytes: prims, length: MemoryLayout<Prim>.stride * prims.count, options: .storageModeShared)
-        e.setFragmentBuffer(buf, offset: 0, index: 1)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        let (list, tiles) = cut(prims, u, V2(Float(tex.width), Float(tex.height)))
+        if !tiles.isEmpty {
+            e.setRenderPipelineState(pipe)
+            e.setVertexBuffer(device.makeBuffer(bytes: tiles, length: MemoryLayout<Tile>.stride * tiles.count, options: .storageModeShared), offset: 0, index: 0)
+            e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
+            e.setFragmentBuffer(device.makeBuffer(bytes: prims, length: MemoryLayout<Prim>.stride * prims.count, options: .storageModeShared), offset: 0, index: 1)
+            e.setFragmentBuffer(device.makeBuffer(bytes: list, length: MemoryLayout<UInt16>.stride * list.count, options: .storageModeShared), offset: 0, index: 2)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: tiles.count)
+        }
         e.endEncoding()
         return cb
     }

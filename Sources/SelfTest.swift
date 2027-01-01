@@ -31,7 +31,16 @@ enum SelfTest {
         f = fresh(); for _ in 0..<40 { var m = at(900, 500); m.leftClicks = 1; f.step(0.5, m) }
         check("survives a slow computer", simd_length(f.anim.pose.head) < 95)
         f = fresh(); check("slow move walks", run(1, f) { t, _ in at(500 + 90 * t, 500) }.contains(.walk))
+        // Clicks are answered when they are reported. The late count of macOS adds only those that were not.
+        var c = Clicks([7, 0, 0]); c.hear(0); let first = c.take([7, 0, 0], 0.1), repeated = c.take([8, 0, 0], 0.4), missed = c.take([8, 1, 0], 0.1)
+        c.hear(2); c.hear(2); _ = c.take([8, 1, 0], 0.1); _ = c.take([8, 1, 0], 1.1); let after = c.take([8, 1, 1], 0.1)
+        check("a click counts at once, and only once", first == [1, 0, 0] && repeated == [0, 0, 0] && missed == [0, 1, 0] && after == [0, 0, 1], "\(first) \(repeated) \(missed) \(after)")
+        c = Clicks([7, 0, 0]); let ahead = c.take([8, 0, 0], 0.01); c.hear(0); let same = c.take([8, 0, 0], 0.01); c.hear(0); let next = c.take([9, 0, 0], 0.01)
+        check("a click that is counted before it is reported is still one click", ahead == [1, 0, 0] && same == [0, 0, 0] && next == [1, 0, 0], "\(ahead) \(same) \(next)")
         f = fresh(); check("left click", run(0.1, f) { _, i in var m = at(500, 500); m.leftClicks = i == 2 ? 1 : 0; return m }.contains(.leftPaw))
+        check("the paw lands right after the click", simd_length(f.anim.pose.fl - V3(32, 4, 5)) < 5, "\(f.anim.pose.fl)")
+        f = fresh(); var slip: Float = 0; for i in 0..<40 { var m = at(500, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; f.step(0.05, m); if i > 2 { slip = max(slip, simd_length(f.anim.pose.fl - V3(32, 4, 5))) } }
+        check("a held paw stays on the pointer, also on a slow computer", slip < 5, "\(slip)")
         f = fresh(); check("right click", run(0.1, f) { _, i in var m = at(500, 500); m.rightClicks = i == 2 ? 1 : 0; return m }.contains(.rightPaw))
         f = fresh(); check("middle click", run(0.1, f) { _, i in var m = at(500, 500); m.otherClicks = i == 2 ? 1 : 0; return m }.contains(.bothPaws))
         f = fresh(); check("drag", run(0.5, f) { t, i in var m = at(500 + 100 * t, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m }.contains(.drag))

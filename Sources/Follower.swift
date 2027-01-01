@@ -10,6 +10,25 @@ struct MouseSample {
     var busy = false, small = false, typed = false
 }
 
+/// Tells new clicks. macOS reports each one within a few milliseconds, but the clicks it counts by itself can be half a second late.
+/// So that count only helps out with a click that was not reported, for example in a menu of our own. If the report comes after all, it is the same click.
+struct Clicks {
+    private var new = [0, 0, 0], known: [UInt32], quiet = 0.0, early = [0, 0, 0], since = 0.0
+    init(_ counted: [UInt32]) { known = counted }
+    mutating func hear(_ button: Int) { new[max(0, min(2, button))] += 1 }
+    mutating func take(_ counted: [UInt32], _ dt: Double) -> [Int] {
+        quiet = new == [0, 0, 0] ? quiet + dt : 0; since += dt; if since > 0.25 { early = [0, 0, 0] }
+        let all = (0..<3).map { i -> Int in
+            let again = min(new[i], early[i]), fresh = new[i] - again; early[i] -= again
+            known[i] &+= UInt32(fresh); let missed = max(0, Int(Int32(bitPattern: counted[i] &- known[i])))
+            if missed > 0 { early[i] += missed; since = 0 }
+            if missed > 0 || quiet > 1 { known[i] = counted[i] }
+            return fresh + missed
+        }
+        new = [0, 0, 0]; return all
+    }
+}
+
 /// Decides what the cat does and where it stands. Position is the cat's feet, in screen points.
 final class Follower {
     let anim = Animator()

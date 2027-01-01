@@ -43,7 +43,7 @@ static class Effects
         {
             case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:
             {
-                float k = (t - 0.09f) / 0.3f; if (k <= 0 || k >= 1) break;
+                float k = (t - 0.03f) / 0.3f; if (k <= 0 || k >= 1) break;
                 double way = Math.Atan2(Math.Sin(a.heading) * 0.42, Math.Cos(a.heading));
                 for (int i = -2; i <= 2; i++)
                 {
