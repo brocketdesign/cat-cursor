@@ -1,0 +1,28 @@
+[package]
+name = "cat-cursor"
+version = "0.1.0"
+edition = "2021"
+description = "Linux port of brocketdesign/cat-cursor (Wayland wlr-layer-shell + evdev, and X11)"
+
+[dependencies]
+wgpu = "24"
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+smithay-client-toolkit = { version = "0.19", default-features = false, features = ["calloop", "xkbcommon"] }
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+raw-window-handle = "0.6"
+evdev = "0.12"
+x11rb = { version = "0.13", features = ["xfixes", "xinput", "shape", "render", "allow-unsafe-code"] }
+rodio = { version = "0.20", default-features = false, features = ["wav", "symphonia-wav"] }
+ksni = "0.2"
+eframe = "0.31"
+egui = "0.31"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6"
+image = { version = "0.25", default-features = false, features = ["png"] }
+log = "0.4"
+env_logger = "0.11"
+rand = "0.8"
+signal-hook = "0.3"
