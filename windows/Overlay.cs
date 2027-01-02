@@ -75,6 +75,7 @@ sealed class Overlay
     void Loop()
     {
         Native.timeBeginPeriod(1);
+        if (model.Current.animal != Animal.picture) _ = Renderer.Shared;     // takes seconds the first time: before there is a window that would not answer meanwhile
         using (var win = new Layer(false)) using (var ears = new Ears())
         {
             yarn = new Yarn(); follower = new Follower();
@@ -84,6 +85,7 @@ sealed class Overlay
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
             {
+                Native.MsgWaitForMultipleObjectsEx(0, IntPtr.Zero, 0, 0x4FF, 4);     // does not wait. PeekMessage alone is not enough: with no messages for 5 s, Windows takes us for hung and puts a copy of the cat on a black box
                 while (Native.PeekMessage(out var msg, IntPtr.Zero, 0, 0, 1)) { Native.TranslateMessage(ref msg); Native.DispatchMessage(ref msg); }
                 while (todo.TryDequeue(out var job)) job();
                 double now = clock.Elapsed.TotalSeconds, dt = Math.Max(0.001, Math.Min(0.05, now - before)); before = now; slow += dt; raise += dt;
