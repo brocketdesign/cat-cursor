@@ -77,6 +77,10 @@ enum SelfTest {
         check("moving and resting are silent", cues(60) { t, _ in at(500 + min(400, 300 * t), 500) }.isEmpty)
         let broken = Sounds.shared.broken(); check("every sound file plays", broken.isEmpty, broken.joined(separator: " "))
         for _ in 0..<200 { let r = Style.random(); if (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(r))) != r { check("style round trip", false) } }
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        func picks(_ name: String, _ layer: Int, _ r: CGRect) -> Bool { Overlay.isPicking([[kCGWindowLayer as String: layer, kCGWindowOwnerPID as String: Int32(7), kCGWindowBounds as String: r.dictionaryRepresentation]], screens: [screen]) { _ in name } }
+        check("steps aside for the screenshot picker", picks("screencapture", 1498, screen) && picks("screencaptureui", 1498, screen))
+        check("stays for other windows and the screenshot thumbnail", !picks("Dock", 1498, screen) && !picks("screencaptureui", 24, screen) && !picks("screencaptureui", 1498, CGRect(x: 1200, y: 800, width: 200, height: 130)))
         f = fresh(); _ = run(0.6, f) { _, _ in at(900, 500) }; _ = run(1.5, f) { _, _ in at(900, 500) }
         check("turns back to face you", abs(wrapAngle(f.anim.heading + 0.8)) < 0.1, "\(f.anim.heading)")
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
@@ -156,6 +160,36 @@ enum SelfTest {
         guard let i = CommandLine.arguments.firstIndex(of: "--selftest"), CommandLine.arguments.count > i + 1 else { return }
         let dir = CommandLine.arguments[i + 1]; var n = 0
         Timer.scheduledTimer(withTimeInterval: 0.31, repeats: true) { _ in n += 1; snap(o.windowNumber, "\(dir)/f\(n).png"); if o.power.showing { snap(o.power.windowNumber, "\(dir)/p\(n).png") } }
+    }
+
+    /// Opens a stand-in for the screenshot picker, and checks that everything of ours gets out of its way and comes back.
+    static func picker(_ o: Overlay, _ m: Model) {
+        guard ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil else { print("Set CATCURSOR_DIR first, so your own settings are left alone"); exit(2) }
+        let s = NSScreen.main!.frame; var ok = true
+        func check(_ n: String, _ b: Bool, _ more: Any = "") { print(b ? "PASS" : "FAIL", n, more); ok = ok && b }
+        func ours() -> [NSWindow] { NSApp.windows.filter { (2000...2002).contains($0.level.rawValue) } }        // the cat, the dot, the yarn and a hero's trail
+        func after(_ t: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+        m.selected = "voltpaw"; m.hidePointer = true; m.showDot = true; m.opacity = 1
+        o.script = { t in var x = MouseSample(); x.p = CGPoint(x: s.midX + 400 * cos(t * 4), y: s.midY + 200 * sin(t * 4)); return x }
+        o.start(); o.yarn.toss(from: CGPoint(x: s.midX, y: s.minY + 200))
+        func seen() -> [Int] { ours().filter { $0.isVisible && $0.alphaValue > 0.5 }.map(\.level.rawValue).sorted() }
+        func found() -> Bool {      // only the stand-in counts as the picker: a hero's trail covers the whole screen too
+            let mine = Set(ours().map(\.windowNumber)), l = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+            return Overlay.isPicking(l.filter { !mine.contains($0[kCGWindowNumber as String] as? Int ?? -1) }, screens: Overlay.displayBounds()) { $0 == getpid() ? "screencapture" : "" }
+        }
+        after(2) {
+            check("all four windows show", seen() == [2000, 2000, 2001, 2002], seen()); check("no picker yet", !found())
+            let w = NSWindow(contentRect: s, styleMask: .borderless, backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.isOpaque = false; w.backgroundColor = .clear; w.ignoresMouseEvents = true
+            w.level = NSWindow.Level(1498); w.setFrame(s, display: true); w.orderFrontRegardless()
+            after(0.5) {
+                check("finds the picker in the real window list", found()); o.picking = true
+                after(0.5) {
+                    check("all of them hide", seen().isEmpty, seen()); check("the yarn lets clicks through", ours().allSatisfy(\.ignoresMouseEvents))
+                    w.orderOut(nil); o.picking = false
+                    after(1) { check("all of them come back", seen() == [2000, 2000, 2001, 2002], seen()); check("the yarn can be grabbed again", ours().contains { !$0.ignoresMouseEvents }); exit(ok ? 0 : 1) }
+                }
+            }
+        }
     }
 
     /// Films the real window for the promo while styles are picked in it: 30 pictures a second, 8 seconds.

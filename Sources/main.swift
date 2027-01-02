@@ -20,6 +20,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         refreshIcons(); registerHotKey(); buildMainMenu()
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model) ; return }
         if let i = CommandLine.arguments.firstIndex(of: "--film") { openStudio(); SelfTest.film(self, CommandLine.arguments[i + 1]); return }
+        if CommandLine.arguments.contains("--pickertest") { SelfTest.picker(overlay, model); return }
         if model.enabled { overlay.start() }
         let login = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         if !login, !CommandLine.arguments.contains("--background") { openStudio() }
