@@ -19,6 +19,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model.onLanguage = { [weak self] in self?.buildMainMenu() }
         refreshIcons(); registerHotKey(); buildMainMenu()
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model) ; return }
+        if CommandLine.arguments.contains("--edgetest") { SelfTest.edge(overlay); return }
         if let i = CommandLine.arguments.firstIndex(of: "--film") { openStudio(); SelfTest.film(self, CommandLine.arguments[i + 1]); return }
         if model.enabled { overlay.start() }
         let login = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem

@@ -79,6 +79,13 @@ enum SelfTest {
         for _ in 0..<200 { let r = Style.random(); if (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(r))) != r { check("style round trip", false) } }
         f = fresh(); _ = run(0.6, f) { _, _ in at(900, 500) }; _ = run(1.5, f) { _, _ in at(900, 500) }
         check("turns back to face you", abs(wrapAngle(f.anim.heading + 0.8)) < 0.1, "\(f.anim.heading)")
+        // Two displays of different heights, with an empty area above the left one
+        let two = [CGRect(x: 0, y: 0, width: 1512, height: 982), CGRect(x: 1512, y: 375, width: 2560, height: 1440)]; var lost = 0
+        for k in [0.36, 0.72, 1.5] as [CGFloat] { for x in stride(from: CGFloat(-900), to: 5000, by: 37) { for y in stride(from: CGFloat(-900), to: 2700, by: 41) {
+            let p = Overlay.onScreen(CGPoint(x: x, y: y), scale: k, screens: two), w = CGRect(x: p.x - 120 * k, y: p.y - 58 * k, width: 240 * k, height: 220 * k); if !two.contains(where: { $0.intersects(w) }) { lost += 1 }
+        } } }
+        check("the window never leaves every screen", lost == 0, "\(lost)")
+        check("on a screen the cat is not moved", Overlay.onScreen(CGPoint(x: 700, y: 500), scale: 1, screens: two) == CGPoint(x: 700, y: 500) && Overlay.onScreen(CGPoint(x: 9, y: 9), scale: 1, screens: []) == CGPoint(x: 9, y: 9))
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
             let q = Model(), was = (q.sounds, q.soundVolume); q.sounds = false; q.soundVolume = 0.3
             check("sound settings are remembered", { let r = Model(); return !r.sounds && r.soundVolume == 0.3 }()); (q.sounds, q.soundVolume) = was
@@ -134,6 +141,23 @@ enum SelfTest {
             _ = trail
         }
         return ok
+    }
+
+    /// Shows the cat, loses it outside every screen in three ways, and checks that it comes back. The real pointer is not used.
+    static func edge(_ o: Overlay) {
+        let s = NSScreen.main!.frame, home = CGPoint(x: s.midX, y: s.midY); var frames = 0, seen = 0, ok = true
+        o.script = { t in frames += 1; var m = MouseSample(); m.p = t > 1 && t < 2.5 ? CGPoint(x: s.minX - 3000, y: s.maxY + 3000) : home; return m }
+        func check(_ n: String) {
+            let w = NSApp.windows.first { $0.windowNumber == o.windowNumber }?.frame ?? .null, good = frames > seen + 5 && w.insetBy(dx: -60, dy: -60).contains(home)
+            print(good ? "PASS" : "FAIL", n, "\(frames - seen) frames, window \(w)"); ok = ok && good; seen = frames
+        }
+        func after(_ t: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+        o.start()
+        after(3.5) { seen = frames; after(1) {
+            check("comes back after following the pointer outside"); o.lose(); after(3) {
+                check("recovers by itself when the frames stop"); o.lose(); o.stop(); o.start(); after(0.7) {
+                    check("turning it off and on brings it back"); exit(ok ? 0 : 1)
+                } } } }
     }
 
     /// Plays every reaction on screen with a scripted pointer, saving pictures of the overlay window only.
