@@ -117,7 +117,7 @@ sealed class Overlay
 
                 double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
                 var was = follower.pos; follower.step(dt, m);
-                if (script == null && follower.cue is Act cue) model.Sound(cue);
+                if (script == null && follower.cue is Act cue) model.Sound(cue, follower.anim.echo);
                 if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
                 // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.

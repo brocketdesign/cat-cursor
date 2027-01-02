@@ -71,6 +71,36 @@ static class SelfTest
         var js = new System.Web.Script.Serialization.JavaScriptSerializer(); int lost = 0;
         for (int i = 0; i < 200; i++) { var r = Style.Surprise(); if (Style.FromJson(js.Deserialize<Dictionary<string, object>>(js.Serialize(r.ToJson()))).Key != r.Key) lost++; } Check("styles survive saving", lost == 0, lost);
         var mac = Style.FromJson(js.Deserialize<Dictionary<string, object>>("{\"id\":\"X\",\"name\":\"From a Mac\",\"animal\":\"fox\",\"pattern\":2,\"accessory\":\"bow\",\"fluff\":2.4000000953674316,\"nose\":true,\"emoji\":\"\U0001F438\"}")); Check("opens a style made on a Mac", mac.animal == Animal.fox && mac.pattern == Pattern.tuxedo && mac.accessory == Accessory.bow && mac.nose);
+        // The bird has its own moves: every one must stay on the canvas, fit the shader's 100 bones and never jump.
+        float over = 0, leap = 0; int most = 0;
+        foreach (Act act in Enum.GetValues(typeof(Act))) foreach (var toy in act == Act.play ? Toys.Real : new[] { Plaything.yarn })
+        {
+            var a = new Animator { bird = true, toys = toy, gait = act == Act.run ? 2.6f : 1.6f }; for (int i = 0; i < 60; i++) a.step(1 / 60f); a.play(act); var before = a.pose.head;
+            for (int i = 0; i < 420; i++)
+            {
+                a.step(1 / 60f); var r = Rig.Build(a.pose, Style.Builtins.First(x => x.animal == Animal.bird), a.heading + a.spin, a.eyes, -1, a.time); most = Math.Max(most, r.prims.Count);
+                foreach (var q in r.prims) over = new[] { over, -q.a.x + q.a.w, q.a.x + q.a.w - Rig.CanvasW, -q.a.y + q.a.w, q.a.y + q.a.w - Rig.CanvasH, -q.b.x + q.b.w, q.b.x + q.b.w - Rig.CanvasW, -q.b.y + q.b.w, q.b.y + q.b.w - Rig.CanvasH }.Max();
+                leap = Math.Max(leap, (a.pose.head - before).Length); before = a.pose.head;
+            }
+        }
+        Check("the bird's moves fit and flow", over <= 0 && most <= 100 && leap < 14, over + " " + most + " " + leap);
+        {   // Every setting in the editor must do something to the bird, and it copies the other pets now and then.
+            var plain = Style.Builtins.First(x => x.animal == Animal.bird); var a = new Animator { bird = true }; a.play(Act.meow); a.seek(0.4f);
+            string Shape(Style look) => string.Join(" ", Rig.Build(a.pose, look, -2.3f, a.eyes, -1, a.time).prims.SelectMany(q => new[] { q.a.x, q.a.y, q.a.w, q.b.x, q.b.y, q.b.w }).Select(x => x.ToString("F2")));
+            var idle = new List<string>(); foreach (var field in new[] { "chub", "head", "ears", "tail", "fluff" }) { var one = plain.Copy(); typeof(Style).GetField(field).SetValue(one, 1.3f); if (Shape(one) == Shape(plain)) idle.Add(field); }
+            Check("every shape setting changes the bird", idle.Count == 0, string.Join(" ", idle));
+            var b = new Animator { bird = true }; var said = new List<string>(); for (int i = 0; i < 9; i++) { b.play(Act.meow, true); for (int k = 0; k < 90; k++) b.step(1 / 60f); said.Add(plain.Voice(b.echo).ToString()); b.play(Act.idle); }
+            Check("the bird copies the others", string.Join(" ", said) == "bird bird cat bird bird dog bird bird fox", string.Join(" ", said));
+            var named = plain.Copy(); named.word = "HELLO"; Check("a bird with its own word keeps it", named.Call(Animal.cat) == "HELLO" && named.Voice(Animal.cat) == Animal.bird && Style.Builtins[0].Voice(Animal.dog) == Animal.cat);
+            b.play(Act.sit); for (int k = 0; k < 300; k++) b.step(1 / 60f); float fry = b.pose.snack; b.play(Act.walk); for (int k = 0; k < 40; k++) b.step(1 / 60f); Check("the bird eats a fry, and drops it to leave", fry > 0.4f && b.pose.snack < 0.05f, fry + " " + b.pose.snack);
+        }
+        {   // Two birds: the jenday comes first, and one can be turned into the other.
+            var birds = Style.Builtins.Where(x => x.animal == Animal.bird).ToList(); var other = birds[1].Copy(); other.Become("jenday"); var old = new Dictionary<string, object> { ["animal"] = "bird" };
+            Check("the jenday is the first bird", string.Join(" ", birds.Select(x => x.id)) == "jenday conure" && string.Join(" ", Style.Breeds) == "jenday conure" && birds[0].breed == 1 && birds[1].breed == 0);
+            Check("a bird can become the other", other.breed == 1 && other.fur == birds[0].fur && other.inner == birds[0].inner && Style.FromJson(other.ToJson()).breed == 1 && Style.FromJson(old).breed == 0);
+            var hat = birds[0].Copy(); hat.accessory = Accessory.santa; int Crest(Style s) => Rig.Build(new Animator { bird = true }.pose, s, -2.3f, EyeMode.open, -1, 0).prims.Count(q => (int)q.info.x == (int)Part.ear); Check("no crest under a hat", Crest(birds[0]) == 3 && Crest(hat) == 0);
+        }
+        var conure = Style.Builtins.FirstOrDefault(x => x.id == "conure"); Check("conure is a bird that squawks", conure != null && conure.animal == Animal.bird && conure.word == "SQUAWK!" && Style.Word(Animal.bird) == "SQUAWK!");
         var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
         a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
         var en = Lang.English.texts; var ids = Lang.All.Where(l => l.file == null).Select(l => l.id).ToArray(); Check("ships five languages", new[] { "en", "zh-Hans", "fr", "ja", "es" }.All(ids.Contains), string.Join(" ", ids));

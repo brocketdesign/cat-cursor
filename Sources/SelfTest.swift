@@ -122,6 +122,38 @@ enum SelfTest {
         }
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
+        let conure = Style.builtins.first { $0.id == "conure" }
+        // The bird has its own moves: every one must stay on the canvas, fit the shader's 100 bones and never jump.
+        var far: Float = 0, leap: Float = 0, most = 0; let parrot = Style.builtins.first { $0.animal == .bird }!
+        for act in Act.allCases { for toy in act == .play ? Plaything.real : [.yarn] {
+            let a = Animator(); a.bird = true; a.toys = toy; a.gait = act == .run ? 2.6 : 1.6; for _ in 0..<60 { a.step(1 / 60) }; a.play(act); var was = a.pose.head
+            for _ in 0..<420 {
+                a.step(1 / 60); let r = buildRig(a.pose, style: parrot, heading: a.heading + a.spin, eyes: a.eyes, spinner: -1, time: a.time); most = max(most, r.prims.count)
+                for q in r.prims { for e in [q.a, q.b] { far = max(far, max(e.w - e.x, e.x + e.w - canvasW), max(e.w - e.y, e.y + e.w - canvasH)) } }
+                leap = max(leap, simd_length(a.pose.head - was)); was = a.pose.head
+            }
+        } }
+        check("the bird's moves fit and flow", far <= 0 && most <= 100 && leap < 14, "\(far) \(most) \(leap)")
+        do {    // Every setting in the editor must do something to the bird, and it copies the other pets now and then.
+            let a = Animator(); a.bird = true; a.play(.meow); a.seek(0.4)
+            func shape(_ s: Style) -> [Float] { buildRig(a.pose, style: s, heading: -2.3, eyes: a.eyes, spinner: -1, time: a.time).prims.flatMap { [$0.a.x, $0.a.y, $0.a.w, $0.b.x, $0.b.y, $0.b.w] } }
+            let sets: [(String, WritableKeyPath<Style, Float>)] = [("chub", \.chub), ("head", \.head), ("ears", \.ears), ("tail", \.tail), ("fluff", \.fluff)]
+            let idle = sets.filter { var s = parrot; s[keyPath: $0.1] = 1.3; return shape(s) == shape(parrot) }.map { $0.0 }
+            check("every shape setting changes the bird", idle.isEmpty, idle.joined(separator: " "))
+            let b = Animator(); b.bird = true; var said: [String] = []
+            for _ in 0..<9 { b.play(.meow, restart: true); for _ in 0..<90 { b.step(1 / 60) }; said.append(parrot.voice(b.echo).rawValue); b.play(.idle) }
+            check("the bird copies the others", said.joined(separator: " ") == "bird bird cat bird bird dog bird bird fox", said.joined(separator: " "))
+            var own = parrot; own.word = "HELLO"; check("a bird with its own word keeps it", own.call(.cat) == "HELLO" && own.voice(.cat) == .bird && Style.builtins[0].voice(.dog) == .cat)
+            b.play(.sit); for _ in 0..<300 { b.step(1 / 60) }; let fry = b.pose.snack; b.play(.walk); for _ in 0..<40 { b.step(1 / 60) }
+            check("the bird eats a fry, and drops it to leave", fry > 0.4 && b.pose.snack < 0.05, "\(fry) \(b.pose.snack)")
+        }
+        do {    // Two birds: the jenday comes first, and one can be turned into the other.
+            let birds = Style.breeds; var other = birds[1]; other.become(birds[0])
+            check("the jenday is the first bird", birds.map(\.id) == ["jenday", "conure"] && birds[0].breed == 1 && (birds[1].breed ?? 0) == 0)
+            let back = (try? JSONEncoder().encode(other)).flatMap { try? JSONDecoder().decode(Style.self, from: $0) }
+            check("a bird can become the other", other.breed == 1 && other.fur == birds[0].fur && other.inner == birds[0].inner && back?.breed == 1)
+        }
+        check("conure is a bird that squawks", conure?.animal == .bird && conure?.word == "SQUAWK!" && Animal.bird.word == "SQUAWK!")
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#
         check("styles saved before heroes still open", (try? JSONDecoder().decode(Style.self, from: Data(old.utf8)))?.power == Power.none)
         for s in Style.builtins {
@@ -190,7 +222,7 @@ enum SelfTest {
             } }
             m.selected = "frog"; shot(Studio(model: m, tab: 2), "\(l.id)-emoji", CGSize(width: 940, height: 730))
             for (k, id) in [(Look.yarn, "marmalade"), (.parts, "midnight")] { m.look = k; m.selected = id; shot(LanguagePicker(model: m) {}, "\(l.id)-picker-\(k.rawValue)"); shot(CatMenu(model: m, yarnOut: false, throwYarn: {}, customize: {}, quit: {}), "\(l.id)-menu-\(k.rawValue)") }
-            for s in [Style.builtins[0], Style.builtins[12], Style.builtins[17]] { if let i = Still.image(s, act: .meow, t: 0.5, scale: 2) { Still.png(i, "\(dir)/\(l.id)-says-\(s.id).png") } }
+            for s in [Style.builtins[0], Style.builtins[14], Style.builtins[19]] { if let i = Still.image(s, act: .meow, t: 0.5, scale: 2) { Still.png(i, "\(dir)/\(l.id)-says-\(s.id).png") } }
         }
         (m.language, m.selected, m.look) = was
     }

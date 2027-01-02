@@ -30,7 +30,7 @@ static class Acts
 struct Pose
 {
     public V3 hip, chest, head, fl, fr, hl, hr, tailBase;
-    public float headYaw, headPitch, headRoll, earBack, tailUp, tailCurl, tailSide, tailSideCurl, rollX, rollY, lift, hipR, chestR, eyeOpen, mouth, tuck, squash, tailWave;
+    public float headYaw, headPitch, headRoll, earBack, tailUp, tailCurl, tailSide, tailSideCurl, rollX, rollY, lift, hipR, chestR, eyeOpen, mouth, tuck, squash, tailWave, wing, flap, snack;     // wing: 0 folded, 1 open; flap: -1 down, 1 up; snack: how much is left of the fry in its foot. Only the bird uses them
 
     public static readonly Pose Rest = new Pose {
         hip = new V3(-17, 0, 33), chest = new V3(11, 0, 34), head = new V3(23, 0, 58), fl = new V3(13, 7, 5), fr = new V3(13, -7, 5), hl = new V3(-20, 7.5f, 5), hr = new V3(-20, -7.5f, 5), tailBase = new V3(-11, 0, 7),
@@ -40,11 +40,11 @@ struct Pose
     static readonly Pose Speed = new Pose {
         hip = All(1), chest = All(1), head = All(0.82f), fl = All(1.5f), fr = All(1.5f), hl = All(1.5f), hr = All(1.5f), tailBase = All(1),
         headYaw = 0.8f, headPitch = 0.8f, headRoll = 0.7f, earBack = 0.95f, tailUp = 0.55f, tailCurl = 0.42f, tailSide = 0.5f, tailSideCurl = 0.4f,
-        rollX = 0.8f, rollY = 0.8f, lift = 1, hipR = 1, chestR = 1, eyeOpen = 2, mouth = 1.4f, tuck = 1.2f, squash = 0.9f, tailWave = 0.6f };
+        rollX = 0.8f, rollY = 0.8f, lift = 1, hipR = 1, chestR = 1, eyeOpen = 2, mouth = 1.4f, tuck = 1.2f, squash = 0.9f, tailWave = 0.6f, wing = 1, flap = 2.6f, snack = 1.4f };
     static readonly Pose Calm = new Pose {
         hip = All(0.68f), chest = All(0.68f), head = All(0.55f), fl = All(1), fr = All(1), hl = All(1), hr = All(1), tailBase = All(1),
         headYaw = 0.6f, headPitch = 0.5f, headRoll = 0.5f, earBack = 0.35f, tailUp = 0.75f, tailCurl = 0.7f, tailSide = 0.5f, tailSideCurl = 0.55f,
-        rollX = 0.8f, rollY = 1, lift = 0.8f, hipR = 0.6f, chestR = 0.6f, eyeOpen = 1, mouth = 0.7f, tuck = 1, squash = 0.34f, tailWave = 1 };
+        rollX = 0.8f, rollY = 1, lift = 0.8f, hipR = 0.6f, chestR = 0.6f, eyeOpen = 1, mouth = 0.7f, tuck = 1, squash = 0.34f, tailWave = 1, wing = 0.75f, flap = 0.8f, snack = 1 };
 
     /// Moves `a` towards `goal` as if every joint hung on a spring.
     public static unsafe void Spring(ref Pose a, ref Pose v, Pose goal, float rate, float dt)
@@ -64,7 +64,7 @@ struct Pose
 }
 
 /// Turns "what the cat is doing" into a pose, blending smoothly between moves.
-sealed class Animator
+sealed partial class Animator
 {
     public Act act = Act.idle;
     public float t, time;
@@ -92,6 +92,7 @@ sealed class Animator
         else if (a == Act.meow || a == Act.purr) motion.squash += 1.8f;
         else if (a == Act.bothPaws) motion.squash += 2.4f;
         else if (a == Act.stretch || a == Act.wake) motion.squash += 1;
+        if (a == Act.meow && (act != Act.meow || finished)) Listen();
         act = a; t = 0;
         if (a == Act.roll) rollAngle = 0;
         if (a == Act.play) toy = toys.Pick();
@@ -123,9 +124,9 @@ sealed class Animator
         var goal = target();
         Pose.Spring(ref pose, ref motion, goal, rate, min(dt, 0.05f));
         if (act == Act.roll) { pose.rollY = goal.rollY; motion.rollY = 0; }
-        pose.squash = clamp(pose.squash, -0.22f, 0.2f); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck);
+        pose.squash = clamp(pose.squash, -0.22f, 0.2f); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck); pose.wing = clamp01(pose.wing); pose.snack = clamp01(pose.snack);
         pose.earBack = clamp(pose.earBack, -0.15f, 1);
-        if (act != Act.roll) { pose.tailUp = max(-0.35f, pose.tailUp); pose.tailCurl = max(-0.12f, pose.tailCurl); }
+        if (act != Act.roll && !bird) { pose.tailUp = max(-0.35f, pose.tailUp); pose.tailCurl = max(-0.12f, pose.tailCurl); }
     }
 
     public EyeMode eyes
@@ -157,6 +158,29 @@ sealed class Animator
 
     Pose target() {
         var p = Pose.Rest;
+        if (bird) birdMove(ref p); else move(ref p);
+
+        // At rest, look towards the person at the screen, and keep the resting tail on the visible side.
+        float look = wrapAngle(-PI / 2 - heading);
+        switch (act) {
+        case Act.sit: case Act.loading: case Act.sleep: p.headYaw = max(-0.5f, min(0.5f, look)); p.tailSide *= viewSide; p.tailSideCurl *= viewSide;
+        break; case Act.idle: p.headYaw = max(-0.25f, min(0.25f, look));
+        break; default: break;
+        }
+        if (act == Act.idle || act == Act.walk || act == Act.run) {
+            float lean = push * 6, bend = max(-1, min(1, turnRate * 0.09f));
+            p.chest.x -= lean * 0.4f; p.head.x -= lean; p.head.z -= abs(lean) * 0.3f; p.hip.z -= max(0, -lean) * 0.6f; p.earBack += max(0, push) * 0.5f;
+            p.tailUp -= push * 0.12f; p.tailSide -= bend * 0.8f; p.tailSideCurl -= bend * 0.05f;
+            p.headYaw += bend * 0.35f; p.headRoll -= bend * 0.16f; p.head.y += bend * 3; p.hip.y -= bend * 2;
+        }
+        if (act == Act.idle || act == Act.sit || act == Act.walk || act == Act.loading || act == Act.play) {
+            if (time > blinkAt) { p.eyeOpen = 0; }
+            if (time > twitchAt) { p.earBack += 0.3f; if (bird && act != Act.play) { p.wing = 0.3f; p.flap = 0.5f; } }
+        }
+        return p;
+    }
+
+    void move(ref Pose p) {
         float breathe = sin(time * 2.4f);
         switch (act) {
         case Act.idle: case Act.purr: case Act.meow: case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:
@@ -226,25 +250,6 @@ sealed class Animator
             p.fl += foot(f, 3, 4); p.hr += foot(f, 3, 4); p.fr += foot(f + 0.5f, 3, 4); p.hl += foot(f + 0.5f, 3, 4);
         break; default: break;
         }
-
-        // At rest, look towards the person at the screen, and keep the resting tail on the visible side.
-        float look = wrapAngle(-PI / 2 - heading);
-        switch (act) {
-        case Act.sit: case Act.loading: case Act.sleep: p.headYaw = max(-0.5f, min(0.5f, look)); p.tailSide *= viewSide; p.tailSideCurl *= viewSide;
-        break; case Act.idle: p.headYaw = max(-0.25f, min(0.25f, look));
-        break; default: break;
-        }
-        if (act == Act.idle || act == Act.walk || act == Act.run) {
-            float lean = push * 6, bend = max(-1, min(1, turnRate * 0.09f));
-            p.chest.x -= lean * 0.4f; p.head.x -= lean; p.head.z -= abs(lean) * 0.3f; p.hip.z -= max(0, -lean) * 0.6f; p.earBack += max(0, push) * 0.5f;
-            p.tailUp -= push * 0.12f; p.tailSide -= bend * 0.8f; p.tailSideCurl -= bend * 0.05f;
-            p.headYaw += bend * 0.35f; p.headRoll -= bend * 0.16f; p.head.y += bend * 3; p.hip.y -= bend * 2;
-        }
-        if (act == Act.idle || act == Act.sit || act == Act.walk || act == Act.loading || act == Act.play) {
-            if (time > blinkAt) { p.eyeOpen = 0; }
-            if (time > twitchAt) { p.earBack += 0.3f; }
-        }
-        return p;
     }
 
     void walk(ref Pose p) {

@@ -78,7 +78,7 @@ sealed class Model
     public void UsePicture(string file) { string n = NewId() + Path.GetExtension(file); File.Copy(file, Path.Combine(Store.Folder, n)); Edit(s => { s.animal = Animal.picture; s.imageFile = n; }); }
 
     public void Toggle(bool on) { if (set.enabled == on) return; set.enabled = on; SaveSoon(); Toggled?.Invoke(); }
-    public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume); }
+    public void Sound(Act a, Animal? echo = null) { if (set.sounds) Sounds.Play(a, now.Voice(echo), set.soundVolume); }
 
     public void SaveSoon() { if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }
     public void Save()

@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
-enum Animal { cat, fox, bunny, bear, dog, picture }
+enum Animal { cat, fox, bunny, bear, dog, bird, picture }
 enum Pattern { solid, tabby, tuxedo, patches, points, spots }
 enum Accessory { none, collar, bow, santa }
 
@@ -25,12 +25,13 @@ sealed class Style
     public Accessory accessory = Accessory.none;
     public string accessoryColor = "D8392F";
     public float chub = 1, head = 1, ears = 1, tail = 1, fluff = 1;
+    public int breed = 0;       // which bird: 0 = green-cheeked conure, 1 = jenday conure
     public string word = "MEOW!", emoji = "\U0001F438", imageFile = null;
 
     public static string[] AnimalLabels => Enum.GetNames(typeof(Animal)).Select(n => Lang.L("animal." + n)).ToArray();
     public static string[] PatternLabels => Enum.GetNames(typeof(Pattern)).Select(n => Lang.L("pattern." + n)).ToArray();
     public static string[] AccessoryLabels => Enum.GetNames(typeof(Accessory)).Select(n => Lang.L("wear." + n)).ToArray();
-    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!" }[(int)a];
+    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "SQUAWK!", "HEY!" }[(int)a];
 
     public static readonly Style[] Builtins = {
         new Style { id = "midnight" },
@@ -43,13 +44,22 @@ sealed class Style
         new Style { id = "bunny", name = "Bunny", animal = Animal.bunny, fur = "FFF9F3", fur2 = "F3DCD3", eye = "3A2B2B", pupil = "241919", pupilSize = 0.9f, outline = "D9C6BF", inner = "F6B8BE", nose = true, accent = "F08CA0", word = "SQUEAK!" },
         new Style { id = "bear", name = "Bear", animal = Animal.bear, fur = "8A5A3A", fur2 = "D9B48C", eye = "20130C", pupil = "160C07", pupilSize = 0.9f, eyeSize = 0.8f, inner = "D9B48C", nose = true, chub = 1.18f, word = "ROAR!" },
         new Style { id = "puppy", name = "Puppy", animal = Animal.dog, pattern = Pattern.patches, fur = "FFF4E2", fur2 = "A86A3D", eye = "2A1B12", pupil = "1B110B", pupilSize = 0.9f, outline = "CDB79C", inner = "A86A3D", nose = true, accessory = Accessory.collar, accessoryColor = "3E8EDE", word = "WOOF!" },
+        new Style { id = "jenday", name = "Jenday", animal = Animal.bird, breed = 1, fur = "3E9B3F", fur2 = "FFCE38", eye = "FFFFFF", pupil = "1A1210", pupilSize = 0.68f, inner = "F2662B", accent = "FF8A2A", accessoryColor = "D8392F", tail = 1.12f, word = "SQUAWK!" },
+        new Style { id = "conure", name = "Conure", animal = Animal.bird, fur = "62A83A", fur2 = "FFCB3D", eye = "FFFFFF", pupil = "1A1210", pupilSize = 0.66f, inner = "F39A72", accent = "FFB72E", word = "SQUAWK!" },
         new Style { id = "santa", name = "Santa Paws", accessory = Accessory.santa },
         new Style { id = "frog", name = "Emoji", animal = Animal.picture, word = "RIBBIT!" },
     };
     /// What people read. A style is saved with its English words, and words somebody typed are never translated.
     public string Title { get { var b = Builtins.FirstOrDefault(x => x.id == id); return b != null && b.name == name ? Lang.L("style." + id) : name; } }
     public string Says => Words.TryGetValue(word ?? "", out var k) ? Lang.L("word." + k) : word;
-    static readonly Dictionary<string, string> Words = new Dictionary<string, string> { ["MEOW!"] = "meow", ["YIP!"] = "yip", ["SQUEAK!"] = "squeak", ["ROAR!"] = "roar", ["WOOF!"] = "woof", ["HEY!"] = "hey", ["RIBBIT!"] = "ribbit", ["ZAP!"] = "zap", ["FWOOSH!"] = "fwoosh", ["BRRR!"] = "brrr", ["BOOM!"] = "boom", ["POOF!"] = "poof", ["TA-DA!"] = "tada" };
+    /// A parrot that still has its own word sometimes says another pet's, in that pet's voice.
+    public string Call(Animal? echo) => Copies(echo) ? Lang.L("word." + Words[Word(echo.Value)]) : Says;
+    public Animal Voice(Animal? echo) => Copies(echo) ? echo.Value : animal;
+    bool Copies(Animal? echo) => echo != null && animal == Animal.bird && word == Word(Animal.bird);
+    static readonly Dictionary<string, string> Words = new Dictionary<string, string> { ["MEOW!"] = "meow", ["YIP!"] = "yip", ["SQUEAK!"] = "squeak", ["ROAR!"] = "roar", ["WOOF!"] = "woof", ["SQUAWK!"] = "squawk", ["HEY!"] = "hey", ["RIBBIT!"] = "ribbit", ["ZAP!"] = "zap", ["FWOOSH!"] = "fwoosh", ["BRRR!"] = "brrr", ["BOOM!"] = "boom", ["POOF!"] = "poof", ["TA-DA!"] = "tada" };
+    /// The birds to choose from, and what choosing one does: its markings and its colours.
+    public static readonly string[] Breeds = { "jenday", "conure" };
+    public void Become(string bird) { var b = Builtins.First(x => x.id == bird); breed = b.breed; fur = b.fur; fur2 = b.fur2; inner = b.inner; eye = b.eye; pupil = b.pupil; pupilSize = b.pupilSize; }
     public bool IsBuiltin => Builtins.Any(b => b.id == id);
     public Style Copy() => (Style)MemberwiseClone();
 
@@ -86,16 +96,17 @@ sealed class Style
     static T Pick<T>(params T[] l) => l[R.Next(l.Length)];
     public static Style Surprise()
     {
-        var s = new Style { name = Pick(Lang.L("surprise.names").Split(',', '，', '、').Select(x => x.Trim()).Where(x => x != "").DefaultIfEmpty("Biscuit").ToArray()), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog) };
+        var s = new Style { name = Pick(Lang.L("surprise.names").Split(',', '，', '、').Select(x => x.Trim()).Where(x => x != "").DefaultIfEmpty("Biscuit").ToArray()), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog, Animal.bird) };
         s.word = Word(s.animal); s.pattern = (Pattern)R.Next(6);
         double h = In(0, 1); bool dark = R.Next(2) == 0;
         s.fur = Hsb(h, In(0.15, 0.7), dark ? In(0.1, 0.35) : In(0.75, 1));
         s.fur2 = Hsb(h + In(-0.08, 0.08), In(0.2, 0.7), dark ? In(0.6, 1) : In(0.3, 0.6));
         s.eye = Hsb(h + 0.5, 0.65, 0.95); s.pupil = "101010"; s.pupilSize = (float)In(0.6, 0.85);
-        s.inner = Hsb(0.98, 0.3, 0.92); s.nose = R.Next(2) == 0; s.accent = s.eye;
+        s.inner = Hsb(0.98, 0.3, 0.92); s.nose = s.animal != Animal.bird && R.Next(2) == 0; s.accent = s.eye;
         s.accessory = (Accessory)R.Next(4); s.accessoryColor = Hsb(h + 0.35, 0.75, 0.85);
         s.chub = (float)In(0.88, 1.22); s.head = (float)In(0.9, 1.15); s.ears = (float)In(0.8, 1.25); s.tail = (float)In(0.7, 1.2);
         s.fluff = s.animal == Animal.fox ? 2.4f : (float)In(0.9, 1.9);
+        if (s.animal == Animal.bird) s.breed = R.Next(2);
         return s;
     }
     static string Hsb(double h, double s, double b)

@@ -2,7 +2,7 @@ import AppKit
 import simd
 
 enum Animal: String, Codable, CaseIterable, Identifiable {
-    case cat, fox, bunny, bear, dog, picture
+    case cat, fox, bunny, bear, dog, bird, picture
     var id: String { rawValue }
     var label: String { L("animal.\(rawValue)") }
     var word: String {
@@ -12,6 +12,7 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .bunny: return "SQUEAK!"
         case .bear: return "ROAR!"
         case .dog: return "WOOF!"
+        case .bird: return "SQUAWK!"
         case .picture: return "HEY!"
         }
     }
@@ -56,6 +57,7 @@ struct Style: Codable, Identifiable, Equatable {
     var word = "MEOW!"
     var emoji = "🐸"
     var imageFile: String? = nil
+    var breed: Int? = nil           // which bird: 0 or nothing = green-cheeked conure, 1 = jenday conure
     var hero: Power? = nil          // optional, so styles saved before heroes existed still open
     var power: Power { get { hero ?? .none } set { hero = newValue == .none ? nil : newValue } }
 
@@ -70,6 +72,8 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "bunny", name: "Bunny", animal: .bunny, pattern: .solid, fur: "FFF9F3", fur2: "F3DCD3", eye: "3A2B2B", pupil: "241919", pupilSize: 0.9, outline: "D9C6BF", inner: "F6B8BE", nose: true, accent: "F08CA0", word: "SQUEAK!"),
         Style(id: "bear", name: "Bear", animal: .bear, pattern: .solid, fur: "8A5A3A", fur2: "D9B48C", eye: "20130C", pupil: "160C07", pupilSize: 0.9, eyeSize: 0.8, inner: "D9B48C", nose: true, chub: 1.18, word: "ROAR!"),
         Style(id: "puppy", name: "Puppy", animal: .dog, pattern: .patches, fur: "FFF4E2", fur2: "A86A3D", eye: "2A1B12", pupil: "1B110B", pupilSize: 0.9, outline: "CDB79C", inner: "A86A3D", nose: true, accessory: .collar, accessoryColor: "3E8EDE", word: "WOOF!"),
+        Style(id: "jenday", name: "Jenday", animal: .bird, pattern: .solid, fur: "3E9B3F", fur2: "FFCE38", eye: "FFFFFF", pupil: "1A1210", pupilSize: 0.68, outline: "FAFAF7", inner: "F2662B", nose: false, accent: "FF8A2A", accessoryColor: "D8392F", head: 1, tail: 1.12, word: "SQUAWK!", breed: 1),
+        Style(id: "conure", name: "Conure", animal: .bird, pattern: .solid, fur: "62A83A", fur2: "FFCB3D", eye: "FFFFFF", pupil: "1A1210", pupilSize: 0.66, outline: "FAFAF7", inner: "F39A72", nose: false, accent: "FFB72E", accessoryColor: "D8392F", head: 1, tail: 1, word: "SQUAWK!"),
         Style(id: "santa", name: "Santa Paws", fur: "050505", accessory: .santa),
         Style(id: "frog", name: "Emoji", animal: .picture, word: "RIBBIT!", emoji: "🐸"),
         // Heroes: fur2 is the suit, accessoryColor the cape and boots, accent the power.
@@ -83,7 +87,14 @@ struct Style: Codable, Identifiable, Equatable {
     /// What people read. A style is saved with its English words, and words somebody typed are never translated.
     var title: String { let b = Style.builtins.first { $0.id == id }; return b?.name == name ? L("style.\(id)") : name }
     var says: String { Style.words[word].map { L("word.\($0)") } ?? word }
-    private static let words = ["MEOW!": "meow", "YIP!": "yip", "SQUEAK!": "squeak", "ROAR!": "roar", "WOOF!": "woof", "HEY!": "hey", "RIBBIT!": "ribbit", "ZAP!": "zap", "FWOOSH!": "fwoosh", "BRRR!": "brrr", "BOOM!": "boom", "POOF!": "poof", "TA-DA!": "tada"]
+    /// A parrot that still has its own word sometimes says another pet's, in that pet's voice.
+    func call(_ echo: Animal?) -> String { copied(echo).flatMap { Style.words[$0.word] }.map { L("word.\($0)") } ?? says }
+    func voice(_ echo: Animal?) -> Animal { copied(echo) ?? animal }
+    private func copied(_ echo: Animal?) -> Animal? { animal == .bird && word == Animal.bird.word ? echo : nil }
+    private static let words = ["MEOW!": "meow", "YIP!": "yip", "SQUEAK!": "squeak", "ROAR!": "roar", "WOOF!": "woof", "SQUAWK!": "squawk", "HEY!": "hey", "RIBBIT!": "ribbit", "ZAP!": "zap", "FWOOSH!": "fwoosh", "BRRR!": "brrr", "BOOM!": "boom", "POOF!": "poof", "TA-DA!": "tada"]
+    /// The birds to choose from, and what choosing one does: its markings and its colours.
+    static let breeds = builtins.filter { $0.animal == .bird }
+    mutating func become(_ b: Style) { breed = b.breed; fur = b.fur; fur2 = b.fur2; inner = b.inner; eye = b.eye; pupil = b.pupil; pupilSize = b.pupilSize }
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
     static func random() -> Style {
@@ -91,7 +102,7 @@ struct Style: Codable, Identifiable, Equatable {
         var s = Style()
         s.id = UUID().uuidString
         s.name = L("surprise.names").split { ",，、".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.randomElement() ?? "Biscuit"
-        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog].randomElement()!
+        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .bird].randomElement()!
         s.word = s.animal.word
         s.pattern = Pattern.allCases.filter { $0.rawValue < 6 }.randomElement()!
         let h = CGFloat.random(in: 0...1), dark = Bool.random()
@@ -101,13 +112,14 @@ struct Style: Codable, Identifiable, Equatable {
         s.pupil = "101010"
         s.pupilSize = .random(in: 0.6...0.85)
         s.inner = hex(0.98, 0.3, 0.92)
-        s.nose = Bool.random()
+        s.nose = s.animal == .bird ? false : Bool.random()
         s.accent = s.eye
         s.accessory = Accessory.allCases.randomElement()!
         s.accessoryColor = hex(h + 0.35, 0.75, 0.85)
         s.chub = .random(in: 0.88...1.22); s.head = .random(in: 0.9...1.15)
         s.ears = .random(in: 0.8...1.25); s.tail = .random(in: 0.7...1.2)
         s.fluff = s.animal == .fox ? 2.4 : .random(in: 0.9...1.9)
+        if s.animal == .bird { s.breed = Int.random(in: 0...1) }
         return s
     }
 }

@@ -36,9 +36,10 @@ enum Effects {
             let pop = min(1, t / 0.13), out = max(0, (t - 0.88) / 0.22), k = (pop < 1 ? pop * 1.12 : 1) * (1 - out * 0.35)
             let size = (0.62 + 0.5 * CGFloat(a.loudness)) * k, alpha = 1 - out
             guard size > 0.05 else { break }
+            let say = s.call(a.echo)
             c.saveGState(); c.setAlpha(alpha)
             let left: CGFloat = cos(CGFloat(a.heading)) > 0.2 ? 1 : -1
-            let font = bubbleFont(23, s.says), w = max(60, (s.says as NSString).size(withAttributes: [.font: font]).width + 28)
+            let font = bubbleFont(23, say), w = max(60, (say as NSString).size(withAttributes: [.font: font]).width + 28)
             let half = w / 2 * size
             let cx = min(max(head.x + left * 26, half + 4), CGFloat(canvasW) - half - 4), cy = min(top + 24, CGFloat(canvasH) - 21)
             c.translateBy(x: cx, y: cy); c.scaleBy(x: size, y: size)
@@ -46,7 +47,7 @@ enum Effects {
             let wob = sin(t * 18) * 0.02
             c.rotate(by: wob + 0.02)
             oval(c, CGRect(x: -w / 2, y: -17, width: w, height: 34), 3)
-            text(c, s.says, at: .zero, size: 23, color: NSColor(white: 0.04, alpha: 1), halo: nil, tilt: 0.03)
+            text(c, say, at: .zero, size: 23, color: NSColor(white: 0.04, alpha: 1), halo: nil, tilt: 0.03)
             c.restoreGState()
         case .purr:
             for i in 0..<4 {

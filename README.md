@@ -1,6 +1,6 @@
 # Cat Cursor
 
-Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fox. Or a bunny.
+Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fox. Or a bunny. Or a little parrot.
 
 ![Characters running and talking](docs/demo.gif)
 
@@ -43,9 +43,15 @@ It also has a ball of yarn you can throw around the screen (in the same menu).
 
 Leave the mouse alone for a few seconds and your cat starts to play. Pick its toy in the **Cursor** tab: a ball of yarn, a wind-up mouse, a feather, a plush fish, a surprise, or nothing.
 
-## 12 characters
+## 14 characters
 
 ![The built-in characters](docs/characters.png)
+
+Two of them are birds, which waddle, fly, squawk and eat a fry. They are not on the sheet above yet:
+
+![The jenday conure standing, flying, squawking, eating a fry, walking away, pecking, dizzy and asleep](docs/jenday.png)
+
+![The green-cheeked conure standing, walking, flying, pecking, squawking, eating a fry and dizzy on its back](docs/conure.png)
 
 ## 6 superheroes (Mac only for now)
 
@@ -87,6 +93,7 @@ Then open **Customize**, choose **Picture / emoji** and **Use my own picture**. 
 |---|---|
 | `Pose.swift` | The moves |
 | `Rig.swift` | The bones |
+| `Bird.swift` | The bird's own body and moves |
 | `Renderer.swift` | The GPU drawing |
 | `Follower.swift` | Reactions to the mouse |
 | `Style.swift` | The built-in characters |

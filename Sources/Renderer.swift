@@ -25,32 +25,120 @@ static float smin(float a, float b, float k) { if (k < .01) return min(a, b); fl
 static float cover(float d, float aa) { return clamp(.5 - d / aa, 0.0, 1.0); }
 static float hash(float2 p) { return fract(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
 
+// The bird's feathers. Colours and patterns are laid out over the whole bird, not bone by bone, so there is no seam where two bones meet.
+// at0 = the point on the surface, nrm = which way it faces, tip = how far that is along the bone, T = place on the bone, kind = which feather.
+static float bars(float x) { return smoothstep(.50, .74, abs(fract(x) - .5) * 2); }
+static float3 plumage(constant U &u, constant Prim *pr, int part, float T, float kind, float3 at0, float3 nrm, float tip) {
+    float3 green = u.fur.rgb, sun = u.fur2.rgb, blush = u.inner.rgb, cream = float3(.91, .86, .75), red = mix(blush, float3(.90, .22, .08), .68), orange = mix(sun, float3(.96, .47, .20), .72);
+    bool jenday = u.headF.w > .5; int pat = int(u.p1.x); float m = 0; float3 c = green, root = green;
+    if (part >= 4 && part <= 7) return jenday ? float3(.47, .43, .44) : float3(.89, .68, .64);
+    if (part == 13) return (jenday ? mix(float3(.27, .25, .28), float3(.13, .12, .14), smoothstep(.45, 1.0, T)) : mix(float3(.93, .87, .79), float3(.72, .62, .58), smoothstep(.45, 1.0, T))) * mix(.90, 1.03, clamp(nrm.y + .5, 0.0, 1.0));
+    if (part == 15) return float3(.70, .20, .24);
+    if (part == 16) return mix(mix(float3(1.0, .91, .60), float3(.80, .50, .20), 1 - smoothstep(.05, .20, T + .45 * tip)), float3(.70, .44, .16), smoothstep(.70, .90, length(nrm.xy)));     // the fry it holds
+    if (part == 1 || part == 2 || part == 8) {                                         // head and crest: h = forward, sideways, up
+        float3 v = normalize(at0 - u.headC.xyz + float3(0, 0, 1e-3)); float f = dot(v, u.headF.xyz), l = dot(v, u.headL.xyz), uu = dot(v, u.headU.xyz); float3 h = float3(f, abs(l), uu);
+        if (jenday) {
+            c = mix(sun, blush, .55 * (1 - smoothstep(.25, .75, length((h - float3(.80, .52, .05)) * float3(1, 1, .9)))));  // orange around the eyes,
+            c = mix(c, blush, .45 * (1 - smoothstep(.15, .50, length(h - float3(.92, .0, .38)))));                            // over the beak
+            c = mix(c, blush, .60 * (1 - smoothstep(.12, .42, length(h - float3(.42, .86, -.22)))));                          // and on the cheek
+            c = mix(c, mix(sun, cream, .45), smoothstep(.45, .95, h.z) * .6);
+        } else {
+            c = mix(orange, sun, smoothstep(-.25, -.85, h.z) * .7);
+            c = mix(c, mix(orange, cream, .45), smoothstep(.40, .95, h.z) * .8);                                        // a little paler on top
+            c = mix(c, mix(orange, red, .35), 1 - smoothstep(.22, .46, length((h - float3(.90, .0, .34)) * float3(1, .75, 1.3)))); // warm brow
+            c = mix(c, mix(sun, green, .10), 1 - smoothstep(.34, .62, length(h - float3(.80, .25, -.42))));     // gold around the beak
+            c = mix(c, mix(blush, red, .55), 1 - smoothstep(.16, .40, length(h - float3(.42, .86, -.20))));    // rosy cheek
+            c = mix(c, green, smoothstep(-.10, .22, -f * .95 - max(uu, 0.0) * .28 + (part == 8 ? .12 * T : 0.0)));             // green from the nape down
+        }
+        float rear = 1 - smoothstep(.10, .35, f), low = smoothstep(-.65, -.25, uu);
+        if (pat == 1) m = bars(uu * 2.1 + .1) * rear * low * (1 - smoothstep(.55, .75, uu));
+        if (pat == 2) m = smoothstep(.0, .16, f - uu * .9 - .12);
+        if (pat == 3) m = rear * low * smoothstep(.0, .12, l * 1.1 + uu * .55 - .28 + .06 * sin(uu * 9));
+        if (pat == 4) m = 1 - smoothstep(.45, .85, length(float2(l, uu + .10)) + (f < 0 ? 1.0 : 0.0));
+        if (pat == 5) { float2 g = float2(l, uu) * 2.6 + 7, k = floor(g), o = fract(g) - .5; float r = hash(k); m = rear * low * (r > .3 ? 1 - smoothstep(.18, .30, length(o - (r - .5) * .3)) : 0.0); }
+    }
+    float3 crown = c;
+    if (part <= 1 || part == 3 || (part == 14 && kind < .5)) {                  // body, neck and thighs: a = 0 at the hip, 1 at the chest, 1.6 under the head
+        float3 A = pr[0].a.xyz, B = pr[0].b.xyz, N = pr[1].b.xyz, up0 = pr[0].up.xyz, ax = normalize(B - A + float3(0, 0, 1e-3)), an = normalize(N - B + float3(0, 0, 1e-3));
+        float len = max(length(B - A), 6.0), ln = max(length(N - B), 6.0), a0 = dot(at0 - A, ax) / len, a1 = dot(at0 - B, an) / ln, on = smoothstep(-.15, .65, a1);
+        float3 u0 = normalize(up0 - ax * dot(up0, ax)), u1 = normalize(up0 - an * dot(up0, an)), r0 = at0 - mix(A, B, clamp(a0, 0.0, 1.0)), r1 = at0 - mix(B, N, clamp(a1, 0.0, 1.0));
+        float3 v0 = normalize(r0 + float3(0, 0, 1e-3)), v1 = normalize(r1 + float3(0, 0, 1e-3));
+        float a = mix(min(a0, 1.2), 1 + max(a1, 0.0) * .6, on), dorsal = mix(dot(v0, u0), dot(v1, u1), on), lat = mix(dot(v0, cross(ax, u0)), dot(v1, cross(an, u1)), on), back;
+        float wings = smoothstep(.15, .55, a) * (1 - smoothstep(1.15, 1.6, a));
+        if (jenday) {
+            c = mix(sun, blush, 1 - smoothstep(.75, 1.45, a));                                                     // yellow neck, orange-red front
+            c = mix(c, red, (1 - smoothstep(.25, .85, length(float2(a - .25, lat * .8)))) * smoothstep(.0, .5, -dorsal) * .55);
+            c = mix(c, green, smoothstep(-.25, -.60, a) * .6);
+            back = smoothstep(-.12, .20, dorsal + .60 * abs(lat) * wings) * (1 - smoothstep(1.0, 1.4, a));
+            c = mix(c, green, back);
+        } else {
+            c = mix(mix(sun, blush, .10 * smoothstep(.15, .55, a)), mix(sun, orange, .45), smoothstep(1.1, 1.6, a));
+            c = mix(c, red, (1 - smoothstep(.25, .62, length(float2((a - .12) * 1.25, lat * .8)))) * smoothstep(.0, .5, -dorsal));
+            c = mix(c, mix(sun, green, .35), smoothstep(-.28, -.45, a) * .7);
+            back = smoothstep(-.12, .18, dorsal + .60 * abs(lat) * wings);
+            c = mix(c, green, back);
+        }
+        if (part == 1) c = mix(c, crown, smoothstep(1.20, 1.60, a));          // the neck takes the colours of the head as it gets there
+        m = 0; if (part == 3) { c = mix(c, mix(jenday ? blush : sun, green, .10), .7 * (1 - back)); }
+        float free = smoothstep(-.05, .25, dorsal) * (1 - smoothstep(.75, 1.10, a)) * (part == 3 ? 0.0 : 1.0);
+        if (pat == 1) m = bars(a * 2.2) * free;
+        if (pat == 2) m = part == 3 ? 1.0 : 1 - back;
+        if (pat == 3) m = free * smoothstep(.0, .14, sin(a * 5 + dorsal * 1.5));
+        if (pat == 5) { float2 g = float2(a * 2.6 + 3, lat * 1.6 + 9.5), k = floor(g), o = fract(g) - .5; float r = hash(k); m = free * (r > .3 ? 1 - smoothstep(.18, .30, length(o - (r - .5) * .3)) : 0.0); }
+        root = mix(green, c, smoothstep(.50, .95, dorsal));                   // what the arm of the wing grows out of
+    }
+    if (part == 9 || part == 14) {                                      // tail and wings, feather by feather
+        float3 blue = mix(green * float3(.35, .45, .75), float3(.13, .33, .66), .75);
+        if (part == 9) c = mix(green * .92, jenday ? blue : blush * float3(.70, .38, .32), smoothstep(.38, .95, T)) * (1 - .10 * (kind - 1));
+        else {
+            c = mix(green, jenday ? blue : green * float3(.50, .60, .70), smoothstep(.42, .95, T));              // darker towards the tips,
+            c = kind < .5 ? mix(root, c, smoothstep(.0, .22, T)) : mix(c, (jenday ? c : green) * 1.12 + .05, smoothstep(.62, .95, length(nrm.xy)) * .75 * smoothstep(.30, .46, T)); // each feather with a light edge
+        }
+        float free = smoothstep(.32, .48, T); m = 0;                                  // markings start where the feathers come apart
+        if (pat == 1) m = bars(T * 3.3) * free;
+        if (pat == 2) m = smoothstep(.66, .80, T);
+        if (pat == 3) m = (kind == 2 || kind == 4 ? 1.0 : 0.0) * free;
+        if (pat == 4) m = smoothstep(.45, .80, T);
+        if (pat == 5) { float2 g = float2(T * 5 + kind * 1.7, dot(nrm.xy, nrm.yx) + 9.5), k = floor(g), o = fract(g) - .5; float r = hash(k); m = free * (r > .3 ? 1 - smoothstep(.20, .34, length(o * float2(1, .8))) : 0.0); }
+    }
+    // A marking on feathers that already have its colour takes the main colour instead.
+    float same = pat == 2 || pat == 4 ? 0.0 : 1 - smoothstep(.10, .45, length(c - sun));
+    return mix(c, mix(sun, green, same), clamp(m, 0.0, 1.0));
+}
+
 static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float s = u.view.x, aa = 1.3 / s;
     float2 p = float2(at.x, u.view.y - at.y) / s;
     int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
-    float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
+    float dEar = 1e3, dEar2 = 1e3, contact = 1e3, dw = 1e3, wingZ = -1e4; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
     for (int i = 0; i < n; i++) {
         constant Prim &q = pr[i];
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
         D = smin(D, d, q.up.w);
         float2 ba = q.b.xy - q.a.xy; float t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
         float r = mix(q.a.w, q.b.w, t), z = mix(q.a.z, q.b.z, t);
-        int part = int(q.info.x);
+        int part = int(q.info.x); bool worn = u.p3.z == 5 && (part == 10 || part == 11 || part == 13 || part == 15);
         if (d < nearest) { nearest = d; near = i; nt = t; }
         if (d < 0) {
             float2 off = p - mix(q.a.xy, q.b.xy, t); float h = sqrt(max(r * r - dot(off, off), 0.0));
-            float zz = z + h;
+            float zz = z + h + (worn ? (part == 13 && abs(q.info.z - .85) > .01 ? 1.4 : 3.0) : 0.0);
             if (zz > best) { best = zz; win = i; wt = t; nrm = float3(off, h) / r; }
         }
         if (part == 2) { if (d < dh) { dh = d; headZ = z; } }
         if ((part == 4 || part == 6) && d > 0 && d < dl) { dl = d; legZ = z; }
         if (part == 8) { if (q.info.w > 0) dEar = min(dEar, d); else dEar2 = min(dEar2, d); }
+        if (part == 14 && q.info.w > 0 && d < dw) { dw = d; wingZ = z; }
         // The shadow lies on the ground, so it is as squashed as the ground is.
         float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
         S = smin(S, ds, 6); if (part == 7) contact = min(contact, ds);
     }
+    float inside = cover(D, aa), ow = u.p1.y, rim = cover(D - ow, aa);
+    float shadow = u.p3.x * (.85 * smoothstep(9.0, -12.0, S) + .75 * smoothstep(8.0, -5.0, contact));
+    float halo = .10 * smoothstep(ow + 3.5, ow, D);                             // keeps the white edge readable on white pages
+    float4 c = float4(0, 0, 0, max(shadow, halo));
+    c = c * (1 - rim) + float4(u.outline.rgb, 1) * rim;
+    if (D > aa) return c;                                                       // outside the outline: no colour to work out
     if (best < -9e3) { win = near; wt = nt; }
     constant Prim &w = pr[win];
     int part = int(w.info.x), pat = int(u.p1.x);
@@ -59,11 +147,27 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float2 hq = (p - u.headC.xy) / u.headC.w; float hh = 1 - dot(hq, hq);
     float3 hv = float3(hq, sqrt(max(hh, 0.0)));
     float f = dot(hv, vF), l = dot(hv, vL), uu = dot(hv, vU);
-    bool isHead = part == 2 || part == 12;
+    bool isHead = part == 2 || part == 12, bird = u.p3.z == 5;
 
-    float3 col = u.fur.rgb; float m = 0;
-    if (part <= 9 || part == 12) {
-        if (pat == 1) {
+    float3 col = u.fur.rgb, crease = u.line.rgb; float m = 0;
+    if (bird && part != 10 && part != 11) {
+        // Feathers melt into each other where two parts meet, so nothing jumps when they turn. Beak, feet and the fry keep their edges.
+        bool soft = part <= 3 || part == 8 || part == 9 || part == 14, open = best < -9e3; float3 sum = float3(0, 0, 0); float all = 0;
+        for (int i = 0; i < n; i++) {
+            constant Prim &q = pr[i]; int o = int(q.info.x);
+            if (i != win && (!soft || !(o <= 3 || o == 8 || o == 9 || o == 14))) continue;
+            float2 ba = q.b.xy - q.a.xy; float t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0), r = mix(q.a.w, q.b.w, t), z = mix(q.a.z, q.b.z, t);
+            float2 off = p - mix(q.a.xy, q.b.xy, t); float d = length(off) - r, h = sqrt(max(r * r - dot(off, off), 0.0));
+            float k = i == win ? 1.0 : open ? clamp(1 - (d - nearest) / 3, 0.0, 1.0) : d < 0 ? clamp(1 - (best - z - h) / 5, 0.0, 1.0) : 0.0;
+            if (k <= 0) continue;
+            float3 nn = float3(off, h) / max(length(float3(off, h)), .001);
+            sum += k * k * plumage(u, pr, o, mix(q.info.y, q.info.z, t), q.info.w, float3(p, z + h), nn, dot(nn, normalize(q.b.xyz - q.a.xyz + float3(0, 0, 1e-3)))); all += k * k;
+        }
+        col = sum / all; crease = col * .72;
+    }
+    if (part <= 9 || part == 12 || part == 14) {
+        if (bird && pat < 6) {                                                 // done in plumage()
+        } else if (pat == 1) {
             float wv = .04 * sin(dorsal * 5);
             if (part == 0 || part == 1) { float b = abs(fract((T + (part == 1 ? .1 : 0.0) + wv) * 3.4) - .5) * 2; m = smoothstep(0.0, .12, b - mix(1.02, .60, clamp(dorsal * .75 + .55, 0.0, 1.0))); }
             else if (part == 9) { float b = abs(fract(T * 5.5) - .5) * 2; m = smoothstep(.0, .15, b - .5); }
@@ -117,7 +221,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         }
         if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;                       // fox socks
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
-        if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
+        if (part == 8 && u.p3.z != 4 && u.p3.z != 5) {                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
             col = mix(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
         }
@@ -129,13 +233,15 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     col *= mix(float3(.945, .925, .90), float3(1), smoothstep(-3.0, -.6, (p.y - u.headC.y) / u.headC.w));
 
     // Soft crease where the head or a leg overlaps the body
-    if (!isHead && part != 8 && part < 10 && headZ > best && dh > 0) col = mix(col, u.line.rgb, cover(abs(dh - .5) - .3, aa) * .85 * smoothstep(.12, .4, vF.z) * smoothstep(-.35, .75, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -.45)))));
-    if (part < 8 && !isHead && legZ + 2 > best && dl < 2) col = mix(col, u.line.rgb, cover(abs(dl - .4) - .25, aa) * .55);
+    if (!isHead && part != 8 && part < 10 && headZ > best && dh > 0) col = mix(col, crease, cover(abs(dh - .5) - .3, aa) * (bird ? .7 * smoothstep(1.0, 8.0, headZ - best) : .85) * smoothstep(.12, .4, vF.z) * smoothstep(-.35, .75, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -.45)))));
+    if (part < 8 && !isHead && legZ + 2 > best && dl < 2) col = mix(col, crease, cover(abs(dl - .4) - .25, aa) * .55);
+
+    if (bird && part < 9 && part != 8 && !isHead && dw > 0) col = mix(col, crease, cover(abs(dw - .5) - .3, aa) * .7 * smoothstep(-5.0, 1.0, wingZ - best));
 
     // Face
     if (isHead && hh > 0 && f > 0) {
-        float es = .245 * u.p2.w, ex = .43;
-        float2 e = float2(abs(l) - ex, uu - .03) / es; float fw = max(aa / u.headC.w / es * 1.1 / max(.3, abs(f)), .02);
+        float es = .245 * u.p2.w, ex = bird ? .50 : .43;
+        float2 e = float2(abs(l) - ex, uu - (bird ? .12 : .03)) / es; float fw = max(aa / u.headC.w / es * 1.1 / max(.3, abs(f)), .02);
         if (abs(l) < 1) {
             int mode = int(u.p1.z); float open = u.p1.w;
             if (mode == 0 && open < .25) mode = 2;
@@ -148,17 +254,18 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             } else if (mode == 3) {
                 float r = length(e), a = atan2(e.y, e.x) / 6.28318 * (l > 0 ? 1 : -1);
                 float sp = abs(fract(r * 2.1 - a - u.view.w * 1.5) - .5) * 2;
-                col = mix(col, u.eye.rgb, cover(r - 1.05, fw) * smoothstep(.35, .6, sp));
+                col = mix(col, bird ? u.pupil.rgb : u.eye.rgb, cover(r - 1.05, fw) * smoothstep(.35, .6, sp));
             } else {
                 float sg = mode == 1 ? 1 : -1; float2 g = float2(e.x, (e.y * sg + .45));
                 float arc = max(abs(length(g) - 1) - .17, -(g.y - .25));
                 float3 ec = dot(abs(u.eye.rgb - u.fur.rgb), float3(1)) > .5 && u.p3.y < .8 ? u.eye.rgb : u.pupil.rgb;
                 if (dot(abs(ec - u.fur.rgb), float3(1)) < .3) ec = u.eye.rgb;
+                if (bird) ec = u.pupil.rgb;
                 col = mix(col, ec, cover(arc, fw));
             }
         }
         float fa = aa / u.headC.w * 1.2;
-        if (u.p2.x > .03) {                                                     // open mouth
+        if (u.p2.x > .03 && !bird) {                                                  // open mouth
             float k = u.p2.x; float2 g = float2(l, uu + .42);
             float mth = max(length(g / float2(.20, .30 * k)) - 1, (g.y - .12 * k) / .2) * .2;
             col = mix(col, float3(.66, .13, .18), cover(mth, fa));
@@ -174,7 +281,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             col = mix(col, sc, cover(length(g - c) - .036, fa) * mix(.15, 1.0, on * on) * step(r, .3));
         }
     }
-    if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4) && isHead && vF.z > -.25) { // nose, sits on the muzzle tip
+    if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4) && isHead && !bird && vF.z > -.25) { // nose, sits on the muzzle tip
         float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : .97));
         float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (reach > 1.05 ? .24 : .26)) * u.headC.w;
         float2 g = (p - c) / u.headC.w; float3 nc = reach > 1.05 ? float3(.1, .07, .07) : float3(.93, .50, .55);
@@ -182,11 +289,6 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         col = mix(col, nc, cover((length(g / float2(w2, h2)) - 1) * h2, aa / u.headC.w));
     }
 
-    float inside = cover(D, aa), ow = u.p1.y, rim = cover(D - ow, aa);
-    float shadow = u.p3.x * (.85 * smoothstep(9.0, -12.0, S) + .75 * smoothstep(8.0, -5.0, contact));
-    float halo = .10 * smoothstep(ow + 3.5, ow, D);                             // keeps the white edge readable on white pages
-    float4 c = float4(0, 0, 0, max(shadow, halo));
-    c = c * (1 - rim) + float4(u.outline.rgb, 1) * rim;
     c = c * (1 - inside) + float4(col, 1) * inside;
     return c;
 }
@@ -194,7 +296,9 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
 fragment float4 fs(V in [[stage_in]], constant U &u [[buffer(0)]], constant Prim *pr [[buffer(1)]]) {
     float4 c = shade(in.pos.xy, u, pr); float3 e = fwidth(c.rgb);
     if (max(e.x, max(e.y, e.z)) < .06) return c;
-    return (shade(in.pos.xy + float2(-.125, -.375), u, pr) + shade(in.pos.xy + float2(.375, -.125), u, pr) + shade(in.pos.xy + float2(-.375, .125), u, pr) + shade(in.pos.xy + float2(.125, .375), u, pr)) * .25;
+    float4 sum = 0;      // a loop, because written out four times it takes the compiler four times as long
+    for (int i = 0; i < 4; i++) sum += shade(in.pos.xy + (i == 0 ? float2(-.125, -.375) : i == 1 ? float2(.375, -.125) : i == 2 ? float2(-.375, .125) : float2(.125, .375)), u, pr);
+    return sum * .25;
 }
 """
 

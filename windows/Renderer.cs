@@ -42,6 +42,7 @@ sealed unsafe class Renderer
 
     [DllImport("d3d11.dll")] static extern int D3D11CreateDevice(IntPtr adapter, int type, IntPtr sw, uint flags, IntPtr levels, uint nLevels, uint sdk, out IntPtr dev, out int level, out IntPtr ctx);
     [DllImport("d3dcompiler_47.dll")] static extern int D3DCompile(byte[] src, IntPtr n, string name, IntPtr defines, IntPtr include, string entry, string target, uint f1, uint f2, out IntPtr code, out IntPtr errors);
+    [DllImport("d3dcompiler_47.dll")] static extern int D3DCreateBlob(IntPtr size, out IntPtr blob);
 
     static void* Fn(IntPtr o, int i) => (*(void***)o)[i];
     static void Ok(int hr, string what) { if (hr < 0) throw new InvalidOperationException(what + " failed (0x" + hr.ToString("X8") + ")"); }
@@ -70,10 +71,25 @@ sealed unsafe class Renderer
     static IntPtr Compile(string entry, string target)
     {
         byte[] src; using (var r = Assembly.GetExecutingAssembly().GetManifestResourceStream("cat.hlsl")) using (var m = new MemoryStream()) { r.CopyTo(m); src = m.ToArray(); }
+        // Compiling takes seconds, so the result is kept for the next start. The name changes whenever the shader does.
+        ulong id = 14695981039346656037; foreach (var x in src) id = unchecked((id ^ x) * 1099511628211);
+        string kept = Path.Combine(Store.Folder, "shader-" + entry + "-" + id.ToString("x16") + ".bin");
+        try { var b = File.ReadAllBytes(kept); if (Whole(b) && D3DCreateBlob((IntPtr)b.Length, out var blob) >= 0) { Marshal.Copy(b, 0, Ptr(blob), b.Length); return blob; } }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
         int hr = D3DCompile(src, (IntPtr)src.Length, "cat.hlsl", IntPtr.Zero, IntPtr.Zero, entry, target, 1 << 15, 0, out var code, out var err);
         if (hr < 0) throw new InvalidOperationException("Shader: " + (err == IntPtr.Zero ? hr.ToString("X8") : Marshal.PtrToStringAnsi(Ptr(err))));
-        Release(ref err); return code;
+        Release(ref err);
+        try
+        {
+            var b = new byte[(int)Size(code)]; Marshal.Copy(Ptr(code), b, 0, b.Length); Directory.CreateDirectory(Store.Folder);
+            foreach (var old in Directory.GetFiles(Store.Folder, "shader-" + entry + "-*.bin")) File.Delete(old);
+            string part = kept.Replace(".bin", "-" + Guid.NewGuid().ToString("N") + ".bin"); File.WriteAllBytes(part, b); File.Move(part, kept);      // never half a file
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }      // then the next start compiles again
+        return code;
     }
+    /// A compiled shader starts with "DXBC" and says how long it is.
+    static bool Whole(byte[] b) => b.Length > 32 && b[0] == 'D' && b[1] == 'X' && b[2] == 'B' && b[3] == 'C' && BitConverter.ToInt32(b, 24) == b.Length;
     IntPtr Buffer(int size)
     {
         var d = new Buf { size = (size + 15) / 16 * 16, bind = 4 }; IntPtr p;
