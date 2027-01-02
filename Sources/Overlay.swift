@@ -62,6 +62,8 @@ final class Overlay: NSObject {
     let yarn = Yarn(), power = PowerLayer()
     /// Self-test only: replaces the real mouse.
     var script: ((Double) -> MouseSample?)?
+    /// Self-test only: pictures are taken of these windows, so they can't be kept out of them.
+    var photographed = false
     private var scriptT = 0.0
     private(set) var running = false
     var model: Model!
@@ -153,7 +155,8 @@ final class Overlay: NSObject {
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps; follower.toy = model.toy
-        let wasP = follower.pos
+        let wasP = follower.pos, sharing: NSWindow.SharingType = model.hideShots && !photographed ? .none : .readOnly
+        for w in [win, dotWin, yarn.win, power.win].compactMap({ $0 }) where w.sharingType != sharing { w.sharingType = sharing }
         follower.step(dt, m)
         if script == nil, let c = follower.cue { model.sound(c) }
 
@@ -191,7 +194,8 @@ final class Overlay: NSObject {
 
 /// A ball of yarn that lives on the screen. Drag it, throw it, or let the cat bump into it.
 final class Yarn: NSObject {
-    private var win: NSWindow?, view: YarnView?
+    private(set) var win: NSWindow?
+    private var view: YarnView?
     private var c = CGPoint.zero, v = CGVector.zero, spin: CGFloat = 0, grabbed = false, lastP = CGPoint.zero
     private let r: CGFloat = 17
     var moving: Bool { win != nil && (grabbed || hypot(v.dx, v.dy) > 3) }

@@ -18,6 +18,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model.onLook = { [weak self] in guard let self else { return }; self.refreshIcons(); self.window?.backgroundColor = NSColor(hex: self.model.look.pageHex); self.overlay.yarn.recolor() }
         model.onLanguage = { [weak self] in self?.buildMainMenu() }
         refreshIcons(); registerHotKey(); buildMainMenu()
+        if CommandLine.arguments.contains("--shotstest") { SelfTest.shots(overlay, model); return }
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model) ; return }
         if let i = CommandLine.arguments.firstIndex(of: "--film") { openStudio(); SelfTest.film(self, CommandLine.arguments[i + 1]); return }
         if model.enabled { overlay.start() }
