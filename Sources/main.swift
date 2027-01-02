@@ -5,12 +5,13 @@ import SwiftUI
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model = Model()
     var overlay: Overlay!, item: NSStatusItem!, window: NSWindow?, panel: MenuPanel?
-    private var hotKey: EventHotKeyRef?, iconWork: DispatchWorkItem?
+    private var hotKey: EventHotKeyRef?, iconWork: DispatchWorkItem?, signalSources: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let me = Bundle.main.bundleIdentifier ?? ""
         if !me.isEmpty, NSRunningApplication.runningApplications(withBundleIdentifier: me).count > 1 { NSApp.terminate(nil); return }
         overlay = Overlay(); overlay.model = model
+        installSignalHandlers()
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self; item.button?.action = #selector(openMenu); item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         model.onToggle = { [weak self] on in on ? self?.overlay.start() : self?.overlay.stop() }
@@ -88,9 +89,23 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         InstallEventHandler(GetApplicationEventTarget(), { _, _, p in Unmanaged<App>.fromOpaque(p!).takeUnretainedValue().toggle(); return noErr }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
         RegisterEventHotKey(UInt32(kVK_ANSI_C), UInt32(controlKey | optionKey | cmdKey), EventHotKeyID(signature: 0x43415443, id: 1), GetApplicationEventTarget(), 0, &hotKey)
     }
+    private func installSignalHandlers() {
+        for sig in [SIGTERM, SIGINT] {
+            signal(sig, SIG_IGN)
+            let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            src.setEventHandler { [weak self] in
+                self?.model.save()
+                self?.overlay?.stop()
+                exit(0)
+            }
+            src.resume()
+            signalSources.append(src)
+        }
+    }
 }
 
 let args = CommandLine.arguments
+if args.contains("--restore-cursor") { SystemPointer.restore(); exit(0) }
 if let i = args.firstIndex(of: "--sheet"), args.count > i + 1 { Still.sheet(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--heroes"), args.count > i + 1 { Still.heroes(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--toys"), args.count > i + 1 { Still.toys(args[i + 1]); exit(0) }
