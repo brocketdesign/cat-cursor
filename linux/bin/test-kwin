@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Never load the native extension into the user's real compositor.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+test -f "$root/build/plugins/kwin/effects/plugins/catcursor_scene.so"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir -m700 "$tmp/runtime" "$tmp/config" "$tmp/data" "$tmp/cache"
+export XDG_RUNTIME_DIR="$tmp/runtime" XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache"
+dbus-run-session -- bash -s -- "$root" "$tmp" <<'INNER'
+set -euo pipefail
+root=$1
+tmp=$2
+app= kwin=
+cleanup() {
+    if [[ -n "$app" ]]; then kill -CONT "$app" 2>/dev/null || true; kill "$app" 2>/dev/null || true; wait "$app" 2>/dev/null || true; fi
+    if [[ -n "$kwin" ]]; then kill "$kwin" 2>/dev/null || true; wait "$kwin" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE
+export QT_PLUGIN_PATH="$root/build/plugins" WAYLAND_DISPLAY=catcursor-test
+unset DISPLAY
+# Virtual framebuffer and fresh D-Bus, separate from the actual desktop.
+QT_QPA_PLATFORM=offscreen kwin_wayland --virtual --socket "$WAYLAND_DISPLAY" --width 1000 --height 800 --no-lockscreen --no-global-shortcuts --no-kactivities >"$tmp/kwin.log" 2>&1 &
+kwin=$!
+for i in $(seq 1 50); do
+    [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]] && qdbus6 org.kde.KWin /Effects >/dev/null 2>&1 && break
+    kill -0 "$kwin" || { cat "$tmp/kwin.log"; exit 2; }
+    sleep .2
+done
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect catcursor_scene | grep -x true
+method=local.CatCursor.KWinBridge
+bridge() { qdbus6 org.kde.KWin /CatCursorBridge "$method.$@"; }
+test "$(bridge replacing)" = false
+# An arbitrary non-owner D-Bus client cannot hide the cursor.
+test "$(bridge 'renew' true)" = false
+echo 'PASS: unauthorized lease rejected'
+QT_QPA_PLATFORM=wayland "$root/build/catcursor" --smoke-test >"$tmp/graceful.log" 2>&1 &
+app=$!
+for i in $(seq 1 35); do
+    [[ "$(bridge replacing)" = true ]] && break
+    kill -0 "$app" || { cat "$tmp/graceful.log"; exit 3; }
+    sleep .12
+done
+test "$(bridge replacing)" = true
+wait "$app"
+app=
+grep 'event=desktop_smoke_result success=1' "$tmp/graceful.log"
+test "$(bridge replacing)" = false
+test "$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded catcursor-session-pointer)" = false
+echo 'PASS: normal shutdown restored cursor and unloaded script'
+QT_QPA_PLATFORM=wayland "$root/build/catcursor" --background >"$tmp/app.log" 2>&1 &
+app=$!
+hidden=false
+for i in $(seq 1 40); do
+    hidden=$(bridge replacing)
+    [[ "$hidden" = true ]] && break
+    kill -0 "$app" || { cat "$tmp/app.log"; exit 3; }
+    sleep .2
+done
+if [[ "$hidden" != true ]]; then cat "$tmp/app.log" "$tmp/kwin.log"; exit 4; fi
+echo 'PASS: renderer acquired real KWin cursor-replacement lease'
+# Suspend process briefly; watchdog must show the original cursor.
+kill -STOP "$app"
+sleep 2.4
+test "$(bridge replacing)" = false
+kill -CONT "$app"
+echo 'PASS: missing-heartbeat restore'
+for i in $(seq 1 20); do
+    [[ "$(bridge replacing)" = true ]] && break
+    sleep .2
+done
+test "$(bridge replacing)" = true
+kill -KILL "$app"
+wait "$app" 2>/dev/null || true
+app=
+for i in $(seq 1 20); do
+    [[ "$(bridge replacing)" = false ]] && break
+    sleep .2
+done
+test "$(bridge replacing)" = false
+echo 'PASS: crashed app restored real cursor'
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect catcursor_scene >/dev/null
+echo 'PASS: nested KWin effect unloaded'
+INNER

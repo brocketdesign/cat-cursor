@@ -100,3 +100,7 @@ The Windows version is in `windows/` (C#, no extra packages). `dotnet build wind
 On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
 
 Inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899). All code and drawings here were made from scratch.
+
+### Experimental Linux port
+
+The [Linux implementation](linux/README.md) builds on [PR #10](https://github.com/brocketdesign/cat-cursor/pull/10) and adds KDE Plasma Wayland support. A native KWin scene effect renders the KDE cursor without a full-screen overlay window and enables cursor replacement and mouse reactions. See the Linux README for setup, limitations and verification.
