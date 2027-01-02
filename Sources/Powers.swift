@@ -249,7 +249,8 @@ final class SparkView: NSView {
 /// The see-through window behind the hero that shows the trail. It covers one screen, and is only there while something is visible.
 final class PowerLayer {
     let powers = Powers()
-    private let win = overlayWindow(CGSize(width: 100, height: 100), level: 2000), view = SparkView(frame: .zero)
+    let win = overlayWindow(CGSize(width: 100, height: 100), level: 2000)
+    private let view = SparkView(frame: .zero)
     private(set) var showing = false
     init() { win.contentView = view }
     var windowNumber: Int { win.windowNumber }

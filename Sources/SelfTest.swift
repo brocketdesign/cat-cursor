@@ -82,6 +82,7 @@ enum SelfTest {
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
             let q = Model(), was = (q.sounds, q.soundVolume); q.sounds = false; q.soundVolume = 0.3
             check("sound settings are remembered", { let r = Model(); return !r.sounds && r.soundVolume == 0.3 }()); (q.sounds, q.soundVolume) = was
+            let wasShots = q.hideShots; q.hideShots = !wasShots; check("the screenshot setting is remembered", Model().hideShots == !wasShots); q.hideShots = wasShots
             let a = Model(); a.selected = "marmalade"; a.edit { $0.fur = "3366FF" }; a.edit { $0.name = "Blue" }
             check("editing a built-in makes one copy", a.custom.count == 1 && a.current.name == "Blue" && Style.builtins[1].fur == "F08C2E")
             a.save(); let b = Model(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)
@@ -152,7 +153,7 @@ enum SelfTest {
             }
             return x
         }
-        o.start()
+        o.photographed = true; o.start()
         guard let i = CommandLine.arguments.firstIndex(of: "--selftest"), CommandLine.arguments.count > i + 1 else { return }
         let dir = CommandLine.arguments[i + 1]; var n = 0
         Timer.scheduledTimer(withTimeInterval: 0.31, repeats: true) { _ in n += 1; snap(o.windowNumber, "\(dir)/f\(n).png"); if o.power.showing { snap(o.power.windowNumber, "\(dir)/p\(n).png") } }
@@ -171,6 +172,28 @@ enum SelfTest {
                 while Double(shots.count) / 30 <= t, shots.count < 240 { if let i = f(.null, CGWindowListOption.optionIncludingWindow.rawValue, id, CGWindowImageOption.boundsIgnoreFraming.rawValue)?.takeRetainedValue() { shots.append(i) } else { break } }
                 if shots.count >= 240 { tm.invalidate(); a.window?.orderOut(nil); DispatchQueue.concurrentPerform(iterations: shots.count) { n in autoreleasepool { try? NSBitmapImageRep(cgImage: shots[n]).representation(using: .png, properties: [.compressionFactor: 0.2])?.write(to: URL(fileURLWithPath: String(format: "%@/ui%03d.png", dir, n))) } }; NSApp.terminate(nil) }
             }
+        }
+    }
+
+    /// Checks with the window server that the setting keeps everything of ours out of screenshots, and lets it back in.
+    static func shots(_ o: Overlay, _ m: Model) {
+        guard ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil else { print("Set CATCURSOR_DIR first, so your own settings are left alone"); exit(2) }
+        let s = NSScreen.main!.frame; var ok = true
+        func check(_ n: String, _ b: Bool, _ more: Any = "") { print(b ? "PASS" : "FAIL", n, more); ok = ok && b }
+        func ours() -> [NSWindow] { NSApp.windows.filter { (2000...2002).contains($0.level.rawValue) } }        // the cat, the dot, the yarn and a hero's trail
+        func after(_ t: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+        m.selected = "voltpaw"; m.hidePointer = true; m.showDot = true; m.opacity = 1
+        o.script = { t in var x = MouseSample(); x.p = CGPoint(x: s.midX + 400 * cos(t * 4), y: s.midY + 200 * sin(t * 4)); return x }
+        o.start(); o.yarn.toss(from: CGPoint(x: s.midX, y: s.minY + 200))
+        func shared() -> [Int] {      // what the window server says: 0 means kept out
+            let ids = Set(ours().map(\.windowNumber)), l = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+            return l.filter { ids.contains($0[kCGWindowNumber as String] as? Int ?? -1) }.map { $0[kCGWindowSharingState as String] as? Int ?? -1 }
+        }
+        let was = m.hideShots; m.hideShots = true
+        after(2) {
+            check("kept out: the cat, the dot, the yarn and the trail", shared() == [0, 0, 0, 0], shared()); m.hideShots = false
+            after(1) { check("all four are back in when switched off", shared().count == 4 && !shared().contains(0), shared()); m.hideShots = true
+                after(1) { check("and out again", shared() == [0, 0, 0, 0], shared()); m.hideShots = was; exit(ok ? 0 : 1) } }
         }
     }
 
