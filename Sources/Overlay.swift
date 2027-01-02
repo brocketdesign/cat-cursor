@@ -64,6 +64,7 @@ final class Overlay: NSObject {
     var script: ((Double) -> MouseSample?)?
     private var scriptT = 0.0
     private(set) var running = false
+    private var watchdog: Timer?, lastFrame: CFTimeInterval = 0, watchedPointer = CGPoint.zero
     var model: Model!
 
     override init() {
@@ -81,7 +82,6 @@ final class Overlay: NSObject {
         running = true; before = 0
         counts = readCounts(); keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
         volume = SystemVolume.read(); arrowSig = Self.signature(NSCursor.arrow)
-        follower.jump(to: CGPoint(x: NSEvent.mouseLocation.x + 60, y: NSEvent.mouseLocation.y + 30))
         win.orderFrontRegardless(); dotWin.orderFrontRegardless()
         let onScroll: (NSEvent) -> Void = { [weak self] e in self?.scroll += e.scrollingDeltaY == 0 ? e.scrollingDeltaX : e.scrollingDeltaY }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: onScroll) { monitors.append(g) }
@@ -89,11 +89,13 @@ final class Overlay: NSObject {
         let nc = NSWorkspace.shared.notificationCenter
         observers = [nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
                      nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) }]
-        makeLink()
+        bringBack()
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.checkAlive() }
+        t.tolerance = 0.2; RunLoop.main.add(t, forMode: .common); watchdog = t
     }
     func stop() {
         guard running else { return }
-        running = false; link?.invalidate(); link = nil
+        running = false; link?.invalidate(); link = nil; watchdog?.invalidate(); watchdog = nil
         monitors.forEach(NSEvent.removeMonitor); monitors = []
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); observers = []
         win.orderOut(nil); dotWin.orderOut(nil); power.hide(); yarn.remove(); SystemPointer.show()
@@ -102,6 +104,29 @@ final class Overlay: NSObject {
         link?.invalidate()
         link = win.displayLink(target: self, selector: #selector(frame(_:)))
         link?.add(to: .main, forMode: .common)       // .common keeps the cat alive while menus are open
+    }
+
+    /// Where to draw the cat so that part of its window is always on a screen. The display link pauses while the window is on
+    /// no screen, and only that link moves the window, so a cat that got out could never come back. Screens of different
+    /// heights leave such empty areas, and the cat cuts through them when it follows the pointer.
+    static func onScreen(_ p: CGPoint, scale k: CGFloat, screens: [CGRect]) -> CGPoint {
+        let areas = screens.map { $0.insetBy(dx: -36 * k, dy: -24 * k) }      // the feet may leave a little; the window reaches further than this on every side
+        if areas.contains(where: { $0.contains(p) }) { return p }
+        let near = areas.map { CGPoint(x: min(max(p.x, $0.minX), $0.maxX), y: min(max(p.y, $0.minY), $0.maxY)) }
+        return near.min { hypot($0.x - p.x, $0.y - p.y) < hypot($1.x - p.x, $1.y - p.y) } ?? p
+    }
+    /// Puts the window itself next to the pointer, then starts a new link: a link for a window that is off every screen never fires.
+    private func bringBack() {
+        let m = script?(scriptT)?.p ?? NSEvent.mouseLocation, k = CGFloat(model.size) / 100
+        follower.jump(to: Self.onScreen(CGPoint(x: m.x + 60, y: m.y + 30), scale: k, screens: NSScreen.screens.map(\.frame)))
+        win.setFrame(CGRect(x: follower.pos.x - CGFloat(originU.x) * k, y: follower.pos.y - CGFloat(originU.y) * k, width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k), display: false)
+        before = 0; lastFrame = CACurrentMediaTime(); makeLink()
+    }
+    /// Safety net, for example when a display is unplugged: no frames, although the pointer moves or the window is outside.
+    private func checkAlive() {
+        let p = NSEvent.mouseLocation, moved = p != watchedPointer; watchedPointer = p
+        guard running, CACurrentMediaTime() - lastFrame > 1, !NSScreen.screens.isEmpty else { return }
+        if moved || !NSScreen.screens.contains(where: { $0.frame.intersects(win.frame) }) { bringBack() }
     }
 
     private func readCounts() -> [UInt32] {
@@ -144,7 +169,7 @@ final class Overlay: NSObject {
     }
 
     @objc private func frame(_ l: CADisplayLink) {
-        let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : min(0.05, now - before); before = now
+        let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : min(0.05, now - before); before = now; lastFrame = CACurrentMediaTime()
         tick += 1; slow += dt
         if slow > 0.2 { slow = 0; if script == nil { slowPoll() } }
         var m: MouseSample
@@ -166,10 +191,11 @@ final class Overlay: NSObject {
 
         let q = k * follower.shrink
         let sz = CGSize(width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k)
-        let o = CGPoint(x: follower.pos.x - CGFloat(originU.x) * k, y: follower.pos.y - CGFloat(originU.y) * k)
+        let feet = Self.onScreen(follower.pos, scale: q, screens: NSScreen.screens.map(\.frame))
+        let o = CGPoint(x: feet.x - CGFloat(originU.x) * k, y: feet.y - CGFloat(originU.y) * k)
         if q < k * 0.995 {     // smaller over menus: shrink the whole canvas around the feet
             let r = follower.shrink
-            win.setFrame(CGRect(x: follower.pos.x - CGFloat(originU.x) * q, y: follower.pos.y - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r), display: false)
+            win.setFrame(CGRect(x: feet.x - CGFloat(originU.x) * q, y: feet.y - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r), display: false)
         } else if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
         else if o != win.frame.origin { win.setFrameOrigin(o) }
         cat.render(follower.anim, model.current)
@@ -187,6 +213,8 @@ final class Overlay: NSObject {
     }
 
     var windowNumber: Int { win.windowNumber }
+    /// Self-test only: the window ends up outside every screen and the frames stop.
+    func lose() { link?.invalidate(); link = nil; win.setFrameOrigin(CGPoint(x: -20000, y: 20000)) }
 }
 
 /// A ball of yarn that lives on the screen. Drag it, throw it, or let the cat bump into it.
